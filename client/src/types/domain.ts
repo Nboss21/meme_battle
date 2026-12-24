@@ -11,8 +11,15 @@ export interface User {
 
 export type AvatarColor = 'primary' | 'secondary' | 'success' | 'danger' | 'accent-pink';
 
+export type MemeStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
 export interface Meme {
   id: string;
+  title: string;
+  /** The user who sent the meme in; null for the built-in challenge. */
+  authorName: string | null;
+  status: MemeStatus;
+  createdAt: string;
   battleNumber: number;
   label: string;
   imageUrl: string;
@@ -108,10 +115,26 @@ export interface RemoveCaptionResult {
   removed: true;
 }
 
+export interface NewMeme {
+  title: string;
+  /** Image file contents, base64 without a data: prefix. */
+  imageBase64: string;
+}
+
 export interface MemeBattleApi {
   readonly mode: 'mock' | 'http';
   getMe(signal?: AbortSignal): Promise<User | null>;
   currentMeme(signal?: AbortSignal): Promise<Meme>;
+  /** Published memes, newest first. */
+  listMemes(signal?: AbortSignal): Promise<Meme[]>;
+  getMeme(memeId: string, signal?: AbortSignal): Promise<Meme>;
+  /** Published at once for admins, PENDING for everyone else. The server decides. */
+  submitMeme(meme: NewMeme): Promise<Meme>;
+  myMemes(signal?: AbortSignal): Promise<Meme[]>;
+  /** Admin only. */
+  memesByStatus(status: MemeStatus, signal?: AbortSignal): Promise<Meme[]>;
+  /** Admin only. */
+  reviewMeme(memeId: string, decision: 'approve' | 'reject'): Promise<Meme>;
   listCaptions(memeId: string, sort: CaptionSort, signal?: AbortSignal): Promise<Caption[]>;
   submitCaption(memeId: string, text: string): Promise<Caption>;
   vote(captionId: string): Promise<VoteResult>;
@@ -122,7 +145,12 @@ export interface MemeBattleApi {
 export interface AuthSessionAdapter {
   readonly isMock: boolean;
   readonly isAvailable: boolean;
-  signInWithGoogle(): Promise<User>;
+  /** True when the provider has a session, even if the API has not accepted it yet. */
+  readonly hasSession?: boolean;
+  /** Why the last redirect back from the provider failed. */
+  readonly redirectError?: string;
+  /** Resolves to null when the browser is leaving for the provider's login page. */
+  signInWithGoogle(): Promise<User | null>;
   signOut(): Promise<void>;
   switchDemoIdentity?(mode: DemoIdentityMode): Promise<User | null>;
 }

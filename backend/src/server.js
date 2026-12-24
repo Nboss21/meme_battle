@@ -65,6 +65,7 @@ const app = createApp({
   rateLimiter,
   authenticate: activeAuthenticate,
   frontendOrigin: env.frontendOrigin,
+  trustProxy: env.trustProxy,
   adminSub: env.adminSub,
   nameClaim: env.nameClaim,
 });

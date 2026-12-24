@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
-import { ArrowRight, ChevronDown, Flame, LogOut, Shield, Trophy } from 'lucide-react';
+import { ArrowRight, ChevronDown, Flame, Images, LogOut, Send, Shield, Trophy } from 'lucide-react';
 import { useAppContext } from '../../app/AppContext';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
@@ -92,7 +92,7 @@ export function AppShell() {
       )}
 
       <header className="sticky top-0 z-30 bg-light-surface nb-border-b-3">
-        <div className="max-w-[1240px] mx-auto px-md lg:px-lg min-h-[72px] sm:h-20 py-sm sm:py-0 flex items-center justify-between gap-sm sm:gap-md">
+        <div className="max-w-[1240px] mx-auto px-md lg:px-lg min-h-[72px] sm:h-20 py-sm sm:py-0 flex flex-wrap sm:flex-nowrap items-center justify-between gap-sm sm:gap-md">
           <Link
             to="/"
             className="inline-flex items-center rounded focus-visible:outline-2 focus-visible:outline-ink shrink-0"
@@ -101,13 +101,13 @@ export function AppShell() {
             <BrandWordmark />
           </Link>
 
-          <nav aria-label="Primary navigation" className="flex items-center gap-xs sm:gap-sm">
+          <nav aria-label="Primary navigation" className="order-last w-full sm:order-none sm:w-auto flex items-center gap-xs sm:gap-sm">
             <NavLink
               to="/"
               end
               className={({ isActive }) =>
                 [
-                  'nb-btn nb-shadow-sm inline-flex items-center gap-xs border-2 border-ink rounded px-sm sm:px-md py-sm font-label text-label-sm sm:text-label-md uppercase min-h-[44px]',
+                  'nb-btn nb-shadow-sm flex-1 sm:flex-none inline-flex items-center justify-center gap-xs border-2 border-ink rounded px-sm sm:px-md py-sm font-label text-label-sm sm:text-label-md uppercase min-h-[44px]',
                   isActive
                     ? 'bg-primary text-on-primary'
                     : 'bg-light-surface text-ink hover:bg-secondary',
@@ -118,10 +118,24 @@ export function AppShell() {
               <span>Battle</span>
             </NavLink>
             <NavLink
+              to="/memes"
+              className={({ isActive }) =>
+                [
+                  'nb-btn nb-shadow-sm flex-1 sm:flex-none inline-flex items-center justify-center gap-xs border-2 border-ink rounded px-sm sm:px-md py-sm font-label text-label-sm sm:text-label-md uppercase min-h-[44px]',
+                  isActive
+                    ? 'bg-primary text-on-primary'
+                    : 'bg-light-surface text-ink hover:bg-secondary',
+                ].join(' ')
+              }
+            >
+              <Images className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Memes</span>
+            </NavLink>
+            <NavLink
               to="/leaderboard"
               className={({ isActive }) =>
                 [
-                  'nb-btn nb-shadow-sm inline-flex items-center gap-xs border-2 border-ink rounded px-sm sm:px-md py-sm font-label text-label-sm sm:text-label-md uppercase min-h-[44px]',
+                  'nb-btn nb-shadow-sm flex-1 sm:flex-none inline-flex items-center justify-center gap-xs border-2 border-ink rounded px-sm sm:px-md py-sm font-label text-label-sm sm:text-label-md uppercase min-h-[44px]',
                   isActive
                     ? 'bg-primary text-on-primary'
                     : 'bg-light-surface text-ink hover:bg-secondary',
@@ -186,6 +200,22 @@ export function AppShell() {
                           <span className="font-mono text-mono-sm text-ink uppercase">ADMIN</span>
                         )}
                       </div>
+                      {[
+                        { to: '/my-memes', label: 'My Memes', Icon: Images },
+                        { to: '/submit', label: 'Submit a Meme', Icon: Send },
+                        ...(user.role === 'admin' ? [{ to: '/admin', label: 'Admin Desk', Icon: Shield }] : []),
+                      ].map(({ to, label, Icon }) => (
+                        <Link
+                          key={to}
+                          to={to}
+                          role="menuitem"
+                          onClick={() => setMenuOpen(false)}
+                          className="w-full flex items-center gap-sm px-md py-sm min-h-[44px] rounded font-label text-label-md text-ink hover:bg-secondary"
+                        >
+                          <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                          <span>{label}</span>
+                        </Link>
+                      ))}
                       <button
                         type="button"
                         role="menuitem"

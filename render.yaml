@@ -1,0 +1,63 @@
+# Render Blueprint: Render dashboard > New > Blueprint > pick this repository.
+# Render generates both URLs (https://<name>-xxxx.onrender.com or similar).
+# Values marked `sync: false` are asked for in the dashboard and never stored in Git.
+# Steps: docs/SETUP.md
+services:
+  - type: web
+    name: meme-battle-api
+    runtime: node
+    rootDir: backend
+    # Paid plan: SQLite needs a persistent disk, which free services cannot have.
+    plan: 0.5c-512mb
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/health
+    disk:
+      name: sqlite
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_PATH
+        value: /var/data/meme-battle.db
+      - key: TRUST_PROXY
+        value: "1"
+      - key: FRONTEND_ORIGIN # URL of meme-battle-client
+        sync: false
+      - key: AUTH0_ISSUER_BASE_URL
+        sync: false
+      - key: AUTH0_AUDIENCE
+        sync: false
+      - key: AUTH_NAME_CLAIM
+        sync: false
+      - key: ADMIN_SUB
+        sync: false
+      - key: UPSTASH_REDIS_REST_URL # optional
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN # optional
+        sync: false
+
+  - type: web
+    name: meme-battle-client
+    runtime: static
+    rootDir: client
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    routes:
+      - type: rewrite # lets /memes/3 work after a page reload
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: VITE_API_URL # URL of meme-battle-api + /api
+        sync: false
+      - key: VITE_AUTH0_DOMAIN
+        sync: false
+      - key: VITE_AUTH0_CLIENT_ID
+        sync: false
+      - key: VITE_AUTH0_AUDIENCE
+        sync: false

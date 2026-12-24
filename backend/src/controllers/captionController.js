@@ -1,4 +1,5 @@
 import { captionIdSchema, createCaptionSchema } from '../validators/captionValidator.js';
+import { memeIdSchema } from '../validators/memeValidator.js';
 import { validate } from '../validators/validate.js';
 
 // Express 5 forwards thrown errors and rejected promises to the error handler.
@@ -8,6 +9,16 @@ export function createCaptionController({ captionService }) {
       const { data, cacheStatus, ttl } = await captionService.list();
       res.set({ 'X-Cache': cacheStatus, 'X-Cache-TTL': String(ttl), 'Cache-Control': 'no-store' });
       res.json(data);
+    },
+
+    listForMeme(req, res) {
+      res.json(captionService.listForMeme(validate(memeIdSchema, req.params.id)));
+    },
+
+    viewerState(req, res) {
+      const memeId = validate(memeIdSchema, req.params.id);
+      res.set('Cache-Control', 'no-store');
+      res.json(captionService.viewerState({ memeId, userId: req.user.id }));
     },
 
     async create(req, res) {

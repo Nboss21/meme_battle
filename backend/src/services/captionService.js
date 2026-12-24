@@ -13,6 +13,23 @@ export function createCaptionService({ db, memeService, leaderboardService, cach
     LEFT JOIN votes v ON v.caption_id = c.id
   `;
   const listAll = db.prepare(`${selectCaptions} GROUP BY c.id ORDER BY c.created_at DESC, c.id DESC`);
+  const listByMeme = db.prepare(`
+    SELECT c.id, c.meme_id AS memeId, c.text, u.name AS author, COUNT(v.user_id) AS votes,
+           c.created_at AS createdAt
+    FROM captions c
+    JOIN users u ON u.id = c.user_id
+    LEFT JOIN votes v ON v.caption_id = c.id
+    WHERE c.meme_id = ?
+    GROUP BY c.id
+    ORDER BY c.created_at DESC, c.id DESC
+  `);
+  const ownIds = db.prepare('SELECT id FROM captions WHERE meme_id = ? AND user_id = ?').pluck();
+  const votedIds = db
+    .prepare(
+      `SELECT v.caption_id FROM votes v JOIN captions c ON c.id = v.caption_id
+       WHERE c.meme_id = ? AND v.user_id = ?`,
+    )
+    .pluck();
   const findPublic = db.prepare(`${selectCaptions} WHERE c.id = ? GROUP BY c.id`);
   const findRow = db.prepare('SELECT id, meme_id, user_id FROM captions WHERE id = ?');
   const insertCaption = db.prepare('INSERT INTO captions (meme_id, user_id, text) VALUES (?, ?, ?)');
@@ -41,10 +58,22 @@ export function createCaptionService({ db, memeService, leaderboardService, cach
         load: () => listAll.all(),
       }),
 
+    listForMeme(memeId) {
+      memeService.getPublishedOrFail(memeId);
+      return listByMeme.all(memeId);
+    },
+
+    /** What one user did on a meme. Kept apart so the shared caches hold nothing personal. */
+    viewerState({ memeId, userId }) {
+      memeService.getPublishedOrFail(memeId);
+      return {
+        ownCaptionIds: ownIds.all(memeId, userId),
+        votedCaptionIds: votedIds.all(memeId, userId),
+      };
+    },
+
     async create({ memeId, userId, text }) {
-      if (!memeService.exists(memeId)) {
-        throw new HttpError(404, 'MEME_NOT_FOUND', 'Meme not found');
-      }
+      memeService.getPublishedOrFail(memeId);
       const { lastInsertRowid } = insertCaption.run(memeId, userId, text);
       const created = findPublic.get(lastInsertRowid);
       await invalidateCaches(memeId);

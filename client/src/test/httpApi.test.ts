@@ -205,6 +205,41 @@ describe('httpApi backend contract', () => {
     expect(new Headers(init.headers).get('X-Requested-With')).toBe('XMLHttpRequest');
   });
 
+  it('asks for one meme and marks what the signed-in user wrote and voted for', async () => {
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    const spy = vi.fn(async (url: string) => {
+      if (url.endsWith('/memes/4/viewer')) return json({ ownCaptionIds: [1], votedCaptionIds: [2] });
+      if (url.endsWith('/memes/4/captions')) {
+        return json([
+          { id: 1, memeId: 4, text: 'mine', author: 'Ann', votes: 0 },
+          { id: 2, memeId: 4, text: 'voted', author: 'Bob', votes: 1 },
+        ]);
+      }
+      return json({ data: [{ rank: 1, captionId: 1, author: 'Ann', text: 'mine', votes: 0 }] });
+    });
+    vi.stubGlobal('fetch', spy);
+    const api = createHttpMemeBattleApi({ baseUrl: 'http://localhost:3000/api', getAccessToken: () => 'tok' });
+
+    const captions = await api.listCaptions('4', 'newest');
+    expect(captions.map((c) => [c.isOwner, c.viewerHasVoted])).toEqual([[true, false], [false, true]]);
+    expect((await api.leaderboard('4')).entries[0].isOwner).toBe(true);
+    expect(spy.mock.calls.map(([url]) => url)).toContain('http://localhost:3000/api/memes/4/leaderboard');
+  });
+
+  it('loads uploaded images from the API origin', async () => {
+    mockFetchOnce(
+      new Response(
+        JSON.stringify([{ id: 2, title: 'Mine', image_url: '/api/images/abc', author: 'Ann', status: 'PENDING' }]),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    const api = createHttpMemeBattleApi({ baseUrl: 'https://api.example.com/api', getAccessToken: () => 'tok' });
+    expect((await api.myMemes())[0]).toMatchObject({
+      title: 'Mine', authorName: 'Ann', status: 'PENDING', imageUrl: 'https://api.example.com/api/images/abc',
+    });
+  });
+
   it('handles non-JSON error responses safely', async () => {
     mockFetchOnce(new Response('Bad Gateway', { status: 502, headers: { 'Content-Type': 'text/plain' } }));
     const api = createHttpMemeBattleApi({ baseUrl: 'http://localhost:3000/api' });

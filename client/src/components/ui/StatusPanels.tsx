@@ -77,6 +77,21 @@ export function SessionExpiredPanel({ onSignIn }: { onSignIn: () => void }) {
   );
 }
 
+export function SignInRequiredPanel({ onSignIn }: { onSignIn: () => void }) {
+  return (
+    <article className="nb-shadow-lg nb-border-3 bg-light-surface rounded-lg p-lg flex flex-col items-center text-center gap-md">
+      <ChompStop />
+      <div className="flex flex-col gap-xs">
+        <h3 className="font-headline text-headline-md text-ink uppercase">MEMBERS ONLY.</h3>
+        <p className="font-body text-body-sm text-ink">Sign in to send memes and follow their status.</p>
+      </div>
+      <Button variant="primary" thickBorder fullWidth onClick={onSignIn}>
+        SIGN IN
+      </Button>
+    </article>
+  );
+}
+
 export function AccessDeniedPanel({ onBack }: { onBack?: () => void }) {
   return (
     <article className="nb-shadow-lg nb-border-3 bg-light-surface rounded-lg p-lg flex flex-col items-center text-center gap-md">
@@ -141,11 +156,11 @@ export function ArenaSkeletonCaptions() {
   );
 }
 
-export function LeaderboardSkeleton() {
+export function LeaderboardSkeleton({ label = 'Loading leaderboard' }: { label?: string }) {
   return (
     <div
       aria-busy="true"
-      aria-label="Loading leaderboard"
+      aria-label={label}
       className="nb-shadow nb-border-3 bg-light-surface rounded-lg overflow-hidden"
     >
       <div className="bg-light-surface-muted border-b-2 border-ink/20 p-md">

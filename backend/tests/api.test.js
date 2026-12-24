@@ -19,7 +19,9 @@ describe('public endpoints', () => {
   it('returns the seeded meme', async () => {
     const res = await t.get('/api/memes/current');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ id: 1, title: expect.any(String), image_url: expect.stringMatching(/^https:/) });
+    expect(res.body).toEqual({
+      id: 1, title: expect.any(String), image_url: expect.stringMatching(/^https:/), author: null,
+    });
   });
 
   it('lists captions', async () => {

@@ -8,6 +8,8 @@ import type {
   LeaderboardResponse,
   Meme,
   MemeBattleApi,
+  MemeStatus,
+  NewMeme,
   RankingEntry,
   RemoveCaptionResult,
   User,
@@ -23,6 +25,7 @@ const ALLOWED_AVATAR_COLORS: readonly AvatarColor[] = [
 ];
 
 const DEFAULT_TIMEOUT_MS = 10_000;
+const UPLOAD_TIMEOUT_MS = 60_000;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -174,7 +177,22 @@ function parseUser(data: unknown): User | null {
   };
 }
 
-function parseMeme(data: unknown): Meme {
+/** Uploaded images are stored as API paths; load them from the API's origin, not the page's. */
+function resolveImageUrl(url: string, baseUrl: string): string {
+  if (!isTrustedImageUrl(url)) return '';
+  if (!url.startsWith('/api/images/')) return url;
+  return new URL(url, new URL(baseUrl, window.location.href)).href;
+}
+
+function parseStatus(value: unknown): MemeStatus {
+  return value === 'PENDING' || value === 'REJECTED' ? value : 'APPROVED';
+}
+
+function parseIdSet(value: unknown): Set<string> {
+  return new Set(Array.isArray(value) ? value.map(String) : []);
+}
+
+function parseMeme(data: unknown, baseUrl: string): Meme {
   if (!isRecord(data)) {
     throw new ApiError(500, 'SERVER_ERROR', 'Invalid meme response from server.');
   }
@@ -185,9 +203,13 @@ function parseMeme(data: unknown): Meme {
 
   return {
     id,
+    title,
+    authorName: asString(data.author) || null,
+    status: parseStatus(data.status),
+    createdAt: asString(data.createdAt),
     battleNumber: asNumber(data.battleNumber, numericId),
     label: asString(data.label, `BATTLE #${String(numericId).padStart(3, '0')}`),
-    imageUrl: isTrustedImageUrl(rawImageUrl) ? rawImageUrl : '',
+    imageUrl: resolveImageUrl(rawImageUrl, baseUrl),
     altText: asString(data.altText, title),
     captionCount: asNumber(data.captionCount, 0),
     isLive: typeof data.isLive === 'boolean' ? data.isLive : true,
@@ -285,7 +307,11 @@ export function createHttpMemeBattleApi(config: HttpApiConfig): MemeBattleApi {
   const baseUrl = config.baseUrl.replace(/\/+$/, '');
   const timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
-  async function request(path: string, init: RequestInit = {}): Promise<Response> {
+  async function request(
+    path: string,
+    init: RequestInit = {},
+    requestTimeoutMs = timeoutMs,
+  ): Promise<Response> {
     const method = (init.method || 'GET').toUpperCase();
     const isWrite = method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS';
     const headers = new Headers(init.headers);
@@ -317,7 +343,7 @@ export function createHttpMemeBattleApi(config: HttpApiConfig): MemeBattleApi {
       }
       externalSignal.addEventListener('abort', onExternalAbort, { once: true });
     }
-    const timer = globalThis.setTimeout(() => controller.abort(), timeoutMs);
+    const timer = globalThis.setTimeout(() => controller.abort(), requestTimeoutMs);
 
     let response: Response;
     try {
@@ -357,10 +383,37 @@ export function createHttpMemeBattleApi(config: HttpApiConfig): MemeBattleApi {
     return response;
   }
 
+  async function getMemes(path: string, signal?: AbortSignal): Promise<Meme[]> {
+    const json: unknown = await (await request(path, { signal })).json();
+    if (!Array.isArray(json)) {
+      throw new ApiError(500, 'SERVER_ERROR', 'Invalid meme list from server.');
+    }
+    return json.map((item) => parseMeme(item, baseUrl));
+  }
+
+  /**
+   * The signed-in user's own captions and votes on a meme, or null for guests.
+   * It only decorates public data, so a failure must not hide that data.
+   */
+  async function getViewerState(memeId: string, signal?: AbortSignal) {
+    if (!(await config.getAccessToken?.())) return null;
+    try {
+      const res = await request(`/memes/${encodeURIComponent(memeId)}/viewer`, { signal });
+      const json: unknown = await res.json();
+      if (!isRecord(json)) return null;
+      return { own: parseIdSet(json.ownCaptionIds), voted: parseIdSet(json.votedCaptionIds) };
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      return null;
+    }
+  }
+
   return {
     mode: 'http',
 
     async getMe(signal?: AbortSignal): Promise<User | null> {
+      // A guest needs no request: it could only answer 401.
+      if (config.getAccessToken && !(await config.getAccessToken())) return null;
       try {
         const res = await request('/me', { method: 'GET', signal });
         const json: unknown = await res.json();
@@ -376,14 +429,39 @@ export function createHttpMemeBattleApi(config: HttpApiConfig): MemeBattleApi {
     async currentMeme(signal?: AbortSignal): Promise<Meme> {
       const res = await request('/memes/current', { method: 'GET', signal });
       const json: unknown = await res.json();
-      return parseMeme(json);
+      return parseMeme(json, baseUrl);
+    },
+
+    listMemes: (signal) => getMemes('/memes', signal),
+    myMemes: (signal) => getMemes('/memes/mine', signal),
+    memesByStatus: (status, signal) => getMemes(`/admin/memes?status=${status}`, signal),
+
+    async getMeme(memeId: string, signal?: AbortSignal): Promise<Meme> {
+      const res = await request(`/memes/${encodeURIComponent(memeId)}`, { signal });
+      return parseMeme(await res.json(), baseUrl);
+    },
+
+    async submitMeme(meme: NewMeme): Promise<Meme> {
+      const res = await request(
+        '/memes',
+        { method: 'POST', body: JSON.stringify(meme) },
+        UPLOAD_TIMEOUT_MS,
+      );
+      return parseMeme(await res.json(), baseUrl);
+    },
+
+    async reviewMeme(memeId: string, decision: 'approve' | 'reject'): Promise<Meme> {
+      const res = await request(`/admin/memes/${encodeURIComponent(memeId)}/${decision}`, {
+        method: 'POST',
+      });
+      return parseMeme(await res.json(), baseUrl);
     },
 
     async listCaptions(memeId: string, sort: CaptionSort, signal?: AbortSignal): Promise<Caption[]> {
-      const res = await request('/captions', {
-        method: 'GET',
-        signal,
-      });
+      const [res, viewer] = await Promise.all([
+        request(`/memes/${encodeURIComponent(memeId)}/captions`, { method: 'GET', signal }),
+        getViewerState(memeId, signal),
+      ]);
       const json: unknown = await res.json();
       const rawList = Array.isArray(json)
         ? json
@@ -392,9 +470,12 @@ export function createHttpMemeBattleApi(config: HttpApiConfig): MemeBattleApi {
           : isRecord(json) && Array.isArray(json.captions)
             ? json.captions
             : [];
-      const parsed = rawList.map(parseCaption);
-      const filtered = memeId ? parsed.filter((c) => !c.memeId || c.memeId === memeId) : parsed;
-      return sortCaptionsClientSide(filtered, sort);
+      const captions = rawList.map(parseCaption).map((caption) =>
+        viewer
+          ? { ...caption, isOwner: viewer.own.has(caption.id), viewerHasVoted: viewer.voted.has(caption.id) }
+          : caption,
+      );
+      return sortCaptionsClientSide(captions, sort);
     },
 
     async submitCaption(memeId: string, text: string): Promise<Caption> {
@@ -431,11 +512,14 @@ export function createHttpMemeBattleApi(config: HttpApiConfig): MemeBattleApi {
       memeId: string,
       options?: { bypassBrowserCache?: boolean; signal?: AbortSignal },
     ): Promise<LeaderboardResponse> {
-      const res = await request('/leaderboard', {
-        method: 'GET',
-        cache: options?.bypassBrowserCache ? 'no-store' : 'default',
-        signal: options?.signal,
-      });
+      const [res, viewer] = await Promise.all([
+        request(`/memes/${encodeURIComponent(memeId)}/leaderboard`, {
+          method: 'GET',
+          cache: options?.bypassBrowserCache ? 'no-store' : 'default',
+          signal: options?.signal,
+        }),
+        getViewerState(memeId, options?.signal),
+      ]);
       const cache = parseCacheHeaders(res.headers);
       const json: unknown = await res.json();
       const entriesRaw = isRecord(json) && Array.isArray(json.data)
@@ -445,7 +529,10 @@ export function createHttpMemeBattleApi(config: HttpApiConfig): MemeBattleApi {
           : Array.isArray(json)
             ? json
             : [];
-      const entries = entriesRaw.map((entry, idx) => parseRanking(entry, idx));
+      const entries = entriesRaw.map((raw, idx) => {
+        const entry = parseRanking(raw, idx);
+        return viewer ? { ...entry, isOwner: viewer.own.has(entry.captionId) } : entry;
+      });
       return {
         memeId,
         battleNumber: Number(memeId) || 1,
