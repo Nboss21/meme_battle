@@ -2,6 +2,10 @@
 
 One image. Everyone writes a caption. Most votes win.
 
+Users send in memes, an admin approves them, and each published meme has its own captions and leaderboard.
+
+**Auth0 values and deployment: [docs/SETUP.md](docs/SETUP.md)**
+
 ## Repository Structure
 
 - `client/` — React + Vite + Tailwind CSS frontend (`http://localhost:5173`)
@@ -52,6 +56,7 @@ Run backend test files one at a time when pointing `TEST_REDIS_URL` at a shared 
 cd backend
 TEST_REDIS_URL=redis://localhost:6379 npx vitest run tests/api.test.js
 TEST_REDIS_URL=redis://localhost:6379 npx vitest run tests/cache.test.js
+npx vitest run tests/authJwt.test.js tests/memes.test.js tests/migrations.test.js
 npm audit --audit-level=high
 ```
 

@@ -26,12 +26,26 @@ The Redis tests delete the key `leaderboard:1`, so use a disposable Redis.
 |---|---|---|---|
 | GET | `/api/health` | Public | 200 `{ "status": "ok" }` |
 | GET | `/api/me` | Logged in | 200 `{ id, name, role }` |
-| GET | `/api/memes/current` | Public | 200 `{ id, title, image_url }` |
+| GET | `/api/memes/current` | Public | 200 `{ id, title, image_url, author }` |
+| GET | `/api/memes` | Public | 200, published memes, newest first |
+| GET | `/api/memes/:id` | Public | 200 with one published meme |
+| GET | `/api/memes/:id/captions` | Public | 200 `[{ id, memeId, text, author, votes, createdAt }]` |
+| GET | `/api/memes/:id/leaderboard` | Public | 200, same format as `/api/leaderboard` |
+| GET | `/api/memes/:id/viewer` | Logged in | 200 `{ ownCaptionIds, votedCaptionIds }` |
+| POST | `/api/memes` | Logged in | 201 with the meme: `PENDING`, or `APPROVED` if an admin sent it |
+| GET | `/api/memes/mine` | Logged in | 200, your own submissions with their status |
+| GET | `/api/images/:id` | Public | The image file |
+| GET | `/api/admin/memes?status=PENDING` | Admin | 200, memes with that status |
+| POST | `/api/admin/memes/:id/approve` or `/reject` | Admin | 200 with the meme; 409 if already reviewed |
 | GET | `/api/captions` | Public | 200 `[{ id, memeId, text, author, votes }]`, newest first |
 | POST | `/api/captions` | Logged in | 201 with the caption |
 | POST | `/api/captions/:id/vote` | Logged in | 201 with the caption and its new vote count |
 | GET | `/api/leaderboard` | Public | 200 `{ data: [{ rank, captionId, author, text, votes }] }` |
 | DELETE | `/api/admin/captions/:id` | Admin | 204, no body |
+
+A meme is `{ id, title, image_url, author, status, createdAt, publishedAt, captionCount }`. `image_url` is either a full address or a path on this API (`/api/images/...`).
+
+To send a meme, POST `{ "title": "...", "imageBase64": "..." }`. Titles have 1-100 characters; images are PNG, JPEG, GIF or WebP up to 3 MB. One user can have 5 memes waiting for review.
 
 Every POST and DELETE needs the `X-Requested-With` header:
 
@@ -53,50 +67,23 @@ Errors look like `{ "error": { "code": "DUPLICATE_VOTE", "message": "..." } }`:
 
 | Status | Codes |
 |---|---|
-| 400 | `VALIDATION_ERROR`, `BAD_REQUEST` (broken JSON) |
+| 400 | `VALIDATION_ERROR`, `INVALID_IMAGE`, `BAD_REQUEST` (broken JSON) |
 | 401 | `UNAUTHORIZED` |
 | 403 | `SELF_VOTE`, `FORBIDDEN` (not admin), `INVALID_ORIGIN`, `MISSING_HEADER` |
 | 404 | `CAPTION_NOT_FOUND`, `MEME_NOT_FOUND`, `NOT_FOUND` |
-| 409 | `DUPLICATE_VOTE` |
+| 409 | `DUPLICATE_VOTE`, `ALREADY_REVIEWED`, `TOO_MANY_PENDING` |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` |
-| 503 | `AUTH_NOT_CONFIGURED` (until Member 3's part is in) |
+| 503 | `AUTH_NOT_CONFIGURED` (until the Auth0 values are set) |
 
 Caption text is returned exactly as written, including any HTML. Render it as `{caption.text}`, which React escapes. Never use `dangerouslySetInnerHTML`.
 
 For the cache display, read `res.headers.get('X-Cache')` and `res.headers.get('X-Cache-TTL')` from the leaderboard response.
 
-## Adding Auth0 (Member 3)
+## Authentication
 
-Replace the function in `src/middleware/authenticate.js`. No route needs to change. Until then, protected routes return 401 without a token and 503 with one.
+`src/middleware/authenticate.js` checks Auth0 access tokens (signature, issuer, audience, expiry) once `AUTH0_ISSUER_BASE_URL` and `AUTH0_AUDIENCE` are set. Until then, protected routes return 401 without a token and 503 with one.
 
-Your middleware must:
-
-- on a valid token, set `req.auth = { payload }` with the verified claims, including `sub`, and call `next()`
-- otherwise, call `next(err)` with `err.status = 401`
-
-`express-oauth2-jwt-bearer` is designed to work this way (not yet tested here):
-
-```js
-import { auth } from 'express-oauth2-jwt-bearer';
-
-export const authenticate = auth({
-  issuerBaseURL: process.env.AUTH0_ISSUER_BASE_URL,
-  audience: process.env.AUTH0_AUDIENCE,
-});
-```
-
-The backend then creates or updates the user and sets `req.user = { id, name, role }`.
-
-- **Admin:** set `ADMIN_SUB` in `.env` to the admin's Auth0 user ID. Roles in tokens or request bodies are ignored.
-- **Names:** Auth0 access tokens don't include the user's name, so authors show as "Anonymous" until you add it in a post-login Action. Set `AUTH_NAME_CLAIM` to the same claim:
-
-  ```js
-  exports.onExecutePostLogin = async (event, api) => {
-    api.accessToken.setCustomClaim('https://meme-battle.example/name', event.user.name);
-  };
-  ```
-
-- **CORS and CSRF:** basic checks are already in `src/app.js` and `src/middleware/requestSecurity.js` (exact origin, `X-Requested-With`, JSON only). Change them there instead of adding a second set.
+The backend then creates or updates the user. Only the user whose ID equals `ADMIN_SUB` is an admin; roles in tokens or request bodies are ignored. Step-by-step setup: [docs/SETUP.md](../docs/SETUP.md).
 
 ## Redis (Member 4)
 

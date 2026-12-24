@@ -1,5 +1,7 @@
 # Meme Battle — Backend API Contract Handoff (`mb-connect`)
 
+> Historical handoff note. The current API is described in [backend/README.md](../backend/README.md), Auth0 setup in [SETUP.md](SETUP.md).
+
 The frontend HTTP adapter lives in `client/src/services/httpApi.ts`.
 Mock mode is strictly gated to `import.meta.env.DEV && import.meta.env.VITE_USE_MOCKS === 'true'`.
 Production builds (`vite build`) always use the live HTTP adapter against `VITE_API_URL`.

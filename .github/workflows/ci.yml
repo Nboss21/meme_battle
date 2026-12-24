@@ -61,6 +61,10 @@ jobs:
           TEST_REDIS_URL: redis://localhost:6379
         run: npx vitest run tests/cache.test.js
 
+      - name: Run backend auth, meme and migration tests
+        working-directory: backend
+        run: npx vitest run tests/authJwt.test.js tests/memes.test.js tests/migrations.test.js
+
       - name: Run client tests
         working-directory: client
         run: npm test

@@ -11,7 +11,9 @@ export interface ServiceContainer {
 const useMocks = import.meta.env.DEV && import.meta.env.VITE_USE_MOCKS === 'true';
 const useDevAuthSwitcher =
   import.meta.env.DEV && !useMocks && import.meta.env.VITE_DEV_AUTH_SWITCHER === 'true';
-const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
+export const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
+/** Development modes that replace the real sign-in. Both are off in production builds. */
+export const usesDevIdentity = useMocks || useDevAuthSwitcher;
 const DEV_IDENTITY_KEY = 'meme-battle:dev-identity';
 
 const DEV_TOKEN_BY_MODE: Record<DemoIdentityMode, string> = {
@@ -46,7 +48,7 @@ function createUnavailableAuthAdapter(): AuthSessionAdapter {
       throw new ApiError(
         503,
         'AUTH_UNAVAILABLE',
-        'Google sign-in is not connected to the live auth provider yet. Complete mb-connect to enable it.',
+        'Google sign-in is not set up yet. You can keep browsing without an account.',
       );
     },
     async signOut() {
@@ -75,7 +77,7 @@ export function getServices(): Promise<ServiceContainer> {
       let currentMode: DemoIdentityMode = readStoredDevIdentity();
       const api = createHttpMemeBattleApi({
         baseUrl: apiUrl,
-        getAccessToken: () => DEV_TOKEN_BY_MODE[currentMode],
+        getAccessToken: () => (currentMode === 'guest' ? null : DEV_TOKEN_BY_MODE[currentMode]),
       });
       const auth: AuthSessionAdapter = {
         isMock: false,
@@ -108,7 +110,7 @@ export function getServices(): Promise<ServiceContainer> {
     }
 
     return {
-      api: createHttpMemeBattleApi({ baseUrl: apiUrl }),
+      api: createHttpMemeBattleApi({ baseUrl: apiUrl, getAccessToken: () => null }),
       auth: createUnavailableAuthAdapter(),
       isMockMode: false,
     };

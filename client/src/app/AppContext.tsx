@@ -37,7 +37,8 @@ const AppContext = createContext<AppContextValue | null>(null);
 
 export interface AppProviderProps {
   children: ReactNode;
-  injectedServices?: ServiceContainer;
+  /** null means the services are still being prepared; undefined means use the defaults. */
+  injectedServices?: ServiceContainer | null;
 }
 
 export function AppProvider({ children, injectedServices }: AppProviderProps) {
@@ -60,6 +61,7 @@ export function AppProvider({ children, injectedServices }: AppProviderProps) {
   }, []);
 
   useEffect(() => {
+    if (injectedServices === null) return;
     if (injectedServices) {
       setServices(injectedServices);
       setIsInitializing(false);
@@ -93,11 +95,20 @@ export function AppProvider({ children, injectedServices }: AppProviderProps) {
       if (mountedRef.current) {
         setUser(me);
         if (me) setSessionExpired(false);
+        else if (services.auth.hasSession) {
+          setAuthError("We couldn't verify your sign-in. Please sign in again.");
+          setSignInModalOpen(true);
+        }
       }
       return me;
-    } catch {
+    } catch (err) {
       if (mountedRef.current) {
         setUser(null);
+        // Signed in with Google but refused by the API: say so instead of looking signed out.
+        if (services.auth.hasSession) {
+          setAuthError(err instanceof ApiError ? err.message : 'Unable to complete sign-in. Please try again.');
+          setSignInModalOpen(true);
+        }
       }
       return null;
     } finally {
@@ -109,6 +120,10 @@ export function AppProvider({ children, injectedServices }: AppProviderProps) {
 
   useEffect(() => {
     if (!services) return;
+    if (services.auth.redirectError) {
+      setAuthError(services.auth.redirectError);
+      setSignInModalOpen(true);
+    }
     void refreshMe();
   }, [services, refreshMe]);
 
@@ -142,7 +157,7 @@ export function AppProvider({ children, injectedServices }: AppProviderProps) {
     setAuthLoading(true);
     try {
       const signedIn = await services.auth.signInWithGoogle();
-      if (mountedRef.current) {
+      if (signedIn && mountedRef.current) {
         setUser(signedIn);
         setSessionExpired(false);
         setSignInModalOpen(false);

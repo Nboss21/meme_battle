@@ -6,6 +6,7 @@ import { CacheStatusStrip } from '../../components/ui/CacheStatusStrip';
 import { LeaderboardSkeleton } from '../../components/ui/StatusPanels';
 
 export interface TopMemersCardProps {
+  leaderboardPath: string;
   entries: RankingEntry[];
   cache: CacheMeta | null;
   isLoading: boolean;
@@ -16,6 +17,7 @@ export interface TopMemersCardProps {
 }
 
 export function TopMemersCard({
+  leaderboardPath,
   entries,
   cache,
   isLoading,
@@ -123,7 +125,7 @@ export function TopMemersCard({
           )}
 
           <Link
-            to="/leaderboard"
+            to={leaderboardPath}
             className="nb-btn nb-shadow-sm w-full min-h-[48px] inline-flex items-center justify-center gap-xs bg-light-surface text-ink border-2 border-ink rounded px-md py-sm font-label text-label-md uppercase hover:bg-secondary"
           >
             VIEW FULL LEADERBOARD

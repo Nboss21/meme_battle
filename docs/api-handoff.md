@@ -1,5 +1,7 @@
 # Meme Battle — API & Auth Integration Handoff (`mb-connect` / `mb-check`)
 
+> Historical handoff note. The current API is described in [backend/README.md](../backend/README.md), Auth0 setup in [SETUP.md](SETUP.md).
+
 Updated after inspecting the real backend merged in `298e4c0` (`backend/`).
 
 ## Active Frontend Configuration

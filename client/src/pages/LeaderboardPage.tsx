@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowUp, Trophy, Zap } from 'lucide-react';
 import { useAppContext } from '../app/AppContext';
 import { ApiError } from '../types/domain';
@@ -13,9 +13,16 @@ import {
   NetworkErrorPanel,
 } from '../components/ui/StatusPanels';
 
+/** The ranking for the meme in the URL, or for the current challenge. */
 export function LeaderboardPage() {
+  const { memeId } = useParams();
+  return <Leaderboard key={memeId ?? 'current'} memeId={memeId} />;
+}
+
+function Leaderboard({ memeId }: { memeId?: string }) {
   const { api, user, dataVersion } = useAppContext();
   const navigate = useNavigate();
+  const battlePath = memeId ? `/memes/${memeId}` : '/';
 
   const [meme, setMeme] = useState<Meme | null>(null);
   const [entries, setEntries] = useState<RankingEntry[]>([]);
@@ -26,6 +33,8 @@ export function LeaderboardPage() {
   const [error, setError] = useState<string | null>(null);
 
   const reqIdRef = useRef(0);
+  // A ref, not state: depending on state here would fetch the board twice on every visit.
+  const memeRef = useRef<Meme | null>(null);
 
   const fetchBoard = useCallback(
     async (options?: { bypassBrowserCache?: boolean; signal?: AbortSignal }) => {
@@ -39,8 +48,13 @@ export function LeaderboardPage() {
       setError(null);
 
       try {
-        const currentMeme = meme ?? (await api.currentMeme(options?.signal));
-        if (!meme && reqId === reqIdRef.current) {
+        const currentMeme =
+          memeRef.current ??
+          (memeId
+            ? await api.getMeme(memeId, options?.signal)
+            : await api.currentMeme(options?.signal));
+        if (!memeRef.current && reqId === reqIdRef.current) {
+          memeRef.current = currentMeme;
           setMeme(currentMeme);
         }
         const res = await api.leaderboard(currentMeme.id, options);
@@ -65,7 +79,7 @@ export function LeaderboardPage() {
         }
       }
     },
-    [api, meme],
+    [api, memeId],
   );
 
   useEffect(() => {
@@ -112,6 +126,11 @@ export function LeaderboardPage() {
         <p className="font-body text-body-lg text-ink">
           The funniest captions rise to the top.
         </p>
+        {meme && (
+          <p className="font-body text-body-md text-ink break-words max-w-[672px]">
+            <strong>{meme.title}</strong>, posted by {meme.authorName ?? 'Meme Battle'}
+          </p>
+        )}
       </section>
 
       {error && entries.length > 0 && (
@@ -137,7 +156,7 @@ export function LeaderboardPage() {
       ) : error && entries.length === 0 ? (
         <NetworkErrorPanel message={error} onRetry={() => void fetchBoard()} />
       ) : entries.length === 0 ? (
-        <EmptyLeaderboardPanel onGoToBattle={() => navigate('/')} />
+        <EmptyLeaderboardPanel onGoToBattle={() => navigate(battlePath)} />
       ) : (
         <>
           {/* Top Three Podium — logical DOM order: 1st, 2nd, 3rd; visual desktop order: 2nd, 1st, 3rd */}
@@ -301,7 +320,7 @@ export function LeaderboardPage() {
       {/* Bottom Action */}
       <div className="flex justify-center pb-md">
         <Link
-          to="/"
+          to={battlePath}
           className="nb-btn nb-shadow-lg min-h-[52px] inline-flex items-center justify-center gap-sm bg-primary text-on-primary nb-border-3 rounded px-2xl py-md font-label text-label-lg uppercase hover:bg-secondary"
         >
           <Zap className="w-5 h-5 shrink-0" aria-hidden="true" />

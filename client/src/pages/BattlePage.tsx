@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useParams } from 'react-router-dom';
 import { Check, MessageSquare, Shield, X } from 'lucide-react';
 import { useAppContext } from '../app/AppContext';
 import { ApiError } from '../types/domain';
@@ -23,7 +24,14 @@ import { TopMemersCard } from '../features/battle/TopMemersCard';
 import { CaptionSuccessOverlay } from '../components/modals/CaptionSuccessOverlay';
 import { RemoveCaptionModal } from '../components/modals/RemoveCaptionModal';
 
+/** The battle for the meme in the URL, or for the current challenge on the home page. */
 export function BattlePage() {
+  const { memeId } = useParams();
+  // The key resets drafts and loaded data when moving from one meme to another.
+  return <BattleArena key={memeId ?? 'current'} memeId={memeId} />;
+}
+
+function BattleArena({ memeId }: { memeId?: string }) {
   const {
     api,
     user,
@@ -96,7 +104,7 @@ export function BattlePage() {
       setMemeError(null);
       setImageBroken(false);
       try {
-        const nextMeme = await api.currentMeme(signal);
+        const nextMeme = memeId ? await api.getMeme(memeId, signal) : await api.currentMeme(signal);
         setMeme(nextMeme);
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
@@ -107,7 +115,7 @@ export function BattlePage() {
         setMemeLoading(false);
       }
     },
-    [api],
+    [api, memeId],
   );
 
   const loadCaptions = useCallback(
@@ -340,10 +348,10 @@ export function BattlePage() {
     <div className="flex flex-col gap-lg">
       {/* Compact Hero Area */}
       <section className="flex flex-wrap items-center justify-between gap-lg py-xs">
-        <div className="flex flex-col gap-xs max-w-2xl">
+        <div className="flex flex-col gap-xs max-w-[672px]">
           <div className="flex items-center gap-sm">
             <Badge tone="danger" shape="sticker" rotate="left">
-              TODAY&apos;S CHALLENGE
+              {memeId ? 'MEME BATTLE' : <>TODAY&apos;S CHALLENGE</>}
             </Badge>
           </div>
           <div className="flex flex-wrap items-center gap-md">
@@ -407,6 +415,13 @@ export function BattlePage() {
                 )}
               </div>
 
+              <div className="px-md sm:px-lg pb-md">
+                <h2 className="font-title text-title-lg text-ink break-words">{meme.title}</h2>
+                <p className="font-body text-body-sm text-ink break-words">
+                  Posted by <strong>{meme.authorName ?? 'Meme Battle'}</strong>
+                </p>
+              </div>
+
               <div className="checker-strip border-y-2 border-ink" aria-hidden="true" />
 
               <div className="p-md sm:p-lg flex flex-col gap-lg">
@@ -429,7 +444,7 @@ export function BattlePage() {
                         src={meme.imageUrl}
                         alt={meme.altText}
                         onError={() => setImageBroken(true)}
-                        className="w-full h-full object-cover block"
+                        className="w-full h-full object-contain block"
                       />
                     )}
                   </div>
@@ -568,6 +583,7 @@ export function BattlePage() {
         {/* Right Sidebar: Top Memers + Your Best Rank */}
         <aside className="lg:col-span-4 lg:sticky lg:top-28 min-w-0">
           <TopMemersCard
+            leaderboardPath={memeId ? `/memes/${memeId}/leaderboard` : '/leaderboard'}
             entries={rankings}
             cache={cache}
             isLoading={lbLoading}

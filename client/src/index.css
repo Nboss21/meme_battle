@@ -118,7 +118,7 @@
   background-color: #FFFFFF;
 }
 
-.text-display-lg {
+@utility text-display-lg {
   font-family: var(--font-display);
   font-size: 48px;
   line-height: 54px;
@@ -126,7 +126,7 @@
   font-weight: 400;
 }
 
-.text-display-lg-mobile {
+@utility text-display-lg-mobile {
   font-family: var(--font-display);
   font-size: 32px;
   line-height: 38px;
@@ -134,7 +134,7 @@
   font-weight: 400;
 }
 
-.text-headline-lg {
+@utility text-headline-lg {
   font-family: var(--font-headline);
   font-size: 36px;
   line-height: 42px;
@@ -142,7 +142,7 @@
   font-weight: 400;
 }
 
-.text-headline-lg-mobile {
+@utility text-headline-lg-mobile {
   font-family: var(--font-headline);
   font-size: 26px;
   line-height: 32px;
@@ -150,7 +150,7 @@
   font-weight: 400;
 }
 
-.text-headline-md {
+@utility text-headline-md {
   font-family: var(--font-headline);
   font-size: 24px;
   line-height: 30px;
@@ -158,7 +158,7 @@
   font-weight: 400;
 }
 
-.text-title-lg {
+@utility text-title-lg {
   font-family: var(--font-title);
   font-size: 20px;
   line-height: 28px;
@@ -166,7 +166,7 @@
   font-weight: 700;
 }
 
-.text-title-md {
+@utility text-title-md {
   font-family: var(--font-title);
   font-size: 18px;
   line-height: 24px;
@@ -174,28 +174,28 @@
   font-weight: 700;
 }
 
-.text-body-lg {
+@utility text-body-lg {
   font-family: var(--font-body);
   font-size: 18px;
   line-height: 26px;
   font-weight: 500;
 }
 
-.text-body-md {
+@utility text-body-md {
   font-family: var(--font-body);
   font-size: 16px;
   line-height: 24px;
   font-weight: 500;
 }
 
-.text-body-sm {
+@utility text-body-sm {
   font-family: var(--font-body);
   font-size: 14px;
   line-height: 20px;
   font-weight: 500;
 }
 
-.text-label-lg {
+@utility text-label-lg {
   font-family: var(--font-label);
   font-size: 16px;
   line-height: 20px;
@@ -203,7 +203,7 @@
   font-weight: 700;
 }
 
-.text-label-md {
+@utility text-label-md {
   font-family: var(--font-label);
   font-size: 14px;
   line-height: 18px;
@@ -211,7 +211,7 @@
   font-weight: 700;
 }
 
-.text-label-sm {
+@utility text-label-sm {
   font-family: var(--font-label);
   font-size: 12px;
   line-height: 16px;
@@ -219,7 +219,7 @@
   font-weight: 700;
 }
 
-.text-mono-xl {
+@utility text-mono-xl {
   font-family: var(--font-mono);
   font-size: 28px;
   line-height: 32px;
@@ -227,7 +227,7 @@
   font-weight: 700;
 }
 
-.text-mono-lg {
+@utility text-mono-lg {
   font-family: var(--font-mono);
   font-size: 20px;
   line-height: 24px;
@@ -235,14 +235,14 @@
   font-weight: 700;
 }
 
-.text-mono-md {
+@utility text-mono-md {
   font-family: var(--font-mono);
   font-size: 14px;
   line-height: 20px;
   font-weight: 700;
 }
 
-.text-mono-sm {
+@utility text-mono-sm {
   font-family: var(--font-mono);
   font-size: 12px;
   line-height: 16px;

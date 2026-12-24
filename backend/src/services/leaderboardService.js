@@ -16,21 +16,26 @@ export function createLeaderboardService({ db, memeService, cache }) {
   `);
 
   return {
+    /** The ranking of the active meme. */
+    async getCurrent() {
+      const meme = memeService.getCurrent();
+      if (!meme) return { data: [], cacheStatus: 'BYPASS', ttl: 0 };
+      return this.getForMeme(meme.id);
+    },
+
     /**
-     * Returns { data, cacheStatus, ttl } for the active meme.
+     * Returns { data, cacheStatus, ttl } for one published meme.
      *   HIT    - served from Redis; ttl is the real remaining time
      *   MISS   - read from SQLite and stored in Redis
      *   BYPASS - Redis is not configured or failed; read from SQLite, nothing stored
      */
-    async getCurrent() {
-      const meme = memeService.getCurrent();
-      if (!meme) return { data: [], cacheStatus: 'BYPASS', ttl: 0 };
-
+    async getForMeme(memeId) {
+      memeService.getPublishedOrFail(memeId);
       return readThroughCache({
         cache,
-        key: leaderboardKey(meme.id),
+        key: leaderboardKey(memeId),
         ttlSeconds: LEADERBOARD_TTL_SECONDS,
-        load: () => ranked.all(meme.id),
+        load: () => ranked.all(memeId),
       });
     },
 
