@@ -1,0 +1,27 @@
+import { captionIdSchema, createCaptionSchema } from '../validators/captionValidator.js';
+import { validate } from '../validators/validate.js';
+
+// Express 5 forwards thrown errors and rejected promises to the error handler.
+export function createCaptionController({ captionService }) {
+  return {
+    list(req, res) {
+      res.json(captionService.list());
+    },
+
+    async create(req, res) {
+      const { memeId, text } = validate(createCaptionSchema, req.body);
+      const caption = await captionService.create({ memeId, text, userId: req.user.id });
+      res.status(201).json(caption);
+    },
+
+    async vote(req, res) {
+      const captionId = validate(captionIdSchema, req.params.id);
+      res.status(201).json(await captionService.vote({ captionId, userId: req.user.id }));
+    },
+
+    async remove(req, res) {
+      await captionService.remove(validate(captionIdSchema, req.params.id));
+      res.status(204).end();
+    },
+  };
+}
