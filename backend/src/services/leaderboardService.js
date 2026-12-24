@@ -1,3 +1,5 @@
+import { invalidateCacheKey, readThroughCache } from '../config/cache.js';
+
 export const LEADERBOARD_TTL_SECONDS = 30;
 export const leaderboardKey = (memeId) => `leaderboard:${memeId}`;
 
@@ -23,32 +25,18 @@ export function createLeaderboardService({ db, memeService, cache }) {
     async getCurrent() {
       const meme = memeService.getCurrent();
       if (!meme) return { data: [], cacheStatus: 'BYPASS', ttl: 0 };
-      if (!cache) return { data: ranked.all(meme.id), cacheStatus: 'BYPASS', ttl: 0 };
 
-      const key = leaderboardKey(meme.id);
-      try {
-        const hit = await cache.get(key);
-        if (hit) return { data: JSON.parse(hit.value), cacheStatus: 'HIT', ttl: hit.ttl };
-      } catch {
-        return { data: ranked.all(meme.id), cacheStatus: 'BYPASS', ttl: 0 };
-      }
-
-      const data = ranked.all(meme.id);
-      try {
-        await cache.set(key, JSON.stringify(data), LEADERBOARD_TTL_SECONDS);
-        return { data, cacheStatus: 'MISS', ttl: LEADERBOARD_TTL_SECONDS };
-      } catch {
-        return { data, cacheStatus: 'BYPASS', ttl: 0 };
-      }
+      return readThroughCache({
+        cache,
+        key: leaderboardKey(meme.id),
+        ttlSeconds: LEADERBOARD_TTL_SECONDS,
+        load: () => ranked.all(meme.id),
+      });
     },
 
     /** Called after every write so votes and deletions show at once. */
     async invalidate(memeId) {
-      try {
-        await cache?.del(leaderboardKey(memeId));
-      } catch {
-        // The write already succeeded. A stale entry expires within the TTL.
-      }
+      await invalidateCacheKey(cache, leaderboardKey(memeId));
     },
   };
 }

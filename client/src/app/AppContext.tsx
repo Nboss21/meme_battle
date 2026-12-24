@@ -182,7 +182,7 @@ export function AppProvider({ children, injectedServices }: AppProviderProps) {
 
   const switchDemoIdentity = useCallback(
     async (mode: DemoIdentityMode) => {
-      if (!services?.isMockMode || !services.auth.switchDemoIdentity) return;
+      if (!services?.auth.switchDemoIdentity) return;
       setAuthLoading(true);
       try {
         const nextUser = await services.auth.switchDemoIdentity(mode);

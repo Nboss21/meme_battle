@@ -4,8 +4,10 @@ import { validate } from '../validators/validate.js';
 // Express 5 forwards thrown errors and rejected promises to the error handler.
 export function createCaptionController({ captionService }) {
   return {
-    list(req, res) {
-      res.json(captionService.list());
+    async list(req, res) {
+      const { data, cacheStatus, ttl } = await captionService.list();
+      res.set({ 'X-Cache': cacheStatus, 'X-Cache-TTL': String(ttl), 'Cache-Control': 'no-store' });
+      res.json(data);
     },
 
     async create(req, res) {

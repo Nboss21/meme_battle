@@ -6,6 +6,7 @@ import { createLeaderboardController } from './controllers/leaderboardController
 import { createMemeController } from './controllers/memeController.js';
 import { createRequireAuth } from './middleware/authMiddleware.js';
 import { errorHandler, notFound } from './middleware/errorMiddleware.js';
+import { createRateLimitMiddleware } from './middleware/rateLimitMiddleware.js';
 import { createWriteGuard } from './middleware/requestSecurity.js';
 import { createAdminRoutes } from './routes/adminRoutes.js';
 import { createCaptionRoutes } from './routes/captionRoutes.js';
@@ -19,10 +20,18 @@ import { createUserService } from './services/userService.js';
  * Builds the app from its dependencies, so tests can supply their own.
  * `authenticate` is Member 3's middleware; `cache` is a cache object or null.
  */
-export function createApp({ db, authenticate, cache = null, frontendOrigin, adminSub = '', nameClaim = 'name' }) {
-  const memeService = createMemeService({ db });
+export function createApp({
+  db,
+  authenticate,
+  cache = null,
+  rateLimiter = null,
+  frontendOrigin,
+  adminSub = '',
+  nameClaim = 'name',
+}) {
+  const memeService = createMemeService({ db, cache });
   const leaderboardService = createLeaderboardService({ db, memeService, cache });
-  const captionService = createCaptionService({ db, memeService, leaderboardService });
+  const captionService = createCaptionService({ db, memeService, leaderboardService, cache });
   const userService = createUserService({ db, adminSub, nameClaim });
 
   const requireAuth = createRequireAuth({ authenticate, userService });
@@ -42,6 +51,7 @@ export function createApp({ db, authenticate, cache = null, frontendOrigin, admi
     }),
   );
   app.use(createWriteGuard(frontendOrigin));
+  app.use(createRateLimitMiddleware(rateLimiter));
   app.use(express.json({ limit: '10kb' }));
 
   app.get('/api/health', (req, res) => res.json({ status: 'ok' }));

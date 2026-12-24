@@ -1,6 +1,6 @@
 import { createHttpMemeBattleApi } from './httpApi';
 import { ApiError } from '../types/domain';
-import type { AuthSessionAdapter, MemeBattleApi } from '../types/domain';
+import type { AuthSessionAdapter, DemoIdentityMode, MemeBattleApi } from '../types/domain';
 
 export interface ServiceContainer {
   api: MemeBattleApi;
@@ -9,7 +9,34 @@ export interface ServiceContainer {
 }
 
 const useMocks = import.meta.env.DEV && import.meta.env.VITE_USE_MOCKS === 'true';
+const useDevAuthSwitcher =
+  import.meta.env.DEV && !useMocks && import.meta.env.VITE_DEV_AUTH_SWITCHER === 'true';
 const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
+const DEV_IDENTITY_KEY = 'meme-battle:dev-identity';
+
+const DEV_TOKEN_BY_MODE: Record<DemoIdentityMode, string> = {
+  guest: 'dev:guest',
+  user: 'dev:demo-player',
+  admin: 'dev:dev-user-1',
+};
+
+function readStoredDevIdentity(): DemoIdentityMode {
+  try {
+    const val = window.localStorage.getItem(DEV_IDENTITY_KEY);
+    if (val === 'guest' || val === 'user' || val === 'admin') return val;
+  } catch {
+    // Ignore storage access errors
+  }
+  return 'admin';
+}
+
+function storeDevIdentity(mode: DemoIdentityMode) {
+  try {
+    window.localStorage.setItem(DEV_IDENTITY_KEY, mode);
+  } catch {
+    // Ignore storage access errors
+  }
+}
 
 function createUnavailableAuthAdapter(): AuthSessionAdapter {
   return {
@@ -41,6 +68,42 @@ export function getServices(): Promise<ServiceContainer> {
         api: bundle.api,
         auth: bundle.auth,
         isMockMode: true,
+      };
+    }
+
+    if (useDevAuthSwitcher) {
+      let currentMode: DemoIdentityMode = readStoredDevIdentity();
+      const api = createHttpMemeBattleApi({
+        baseUrl: apiUrl,
+        getAccessToken: () => DEV_TOKEN_BY_MODE[currentMode],
+      });
+      const auth: AuthSessionAdapter = {
+        isMock: false,
+        isAvailable: true,
+        async signInWithGoogle() {
+          currentMode = 'user';
+          storeDevIdentity(currentMode);
+          const me = await api.getMe();
+          if (!me) {
+            throw new ApiError(401, 'UNAUTHORIZED', 'Unable to switch to Player dev account.');
+          }
+          return me;
+        },
+        async signOut() {
+          currentMode = 'guest';
+          storeDevIdentity(currentMode);
+        },
+        async switchDemoIdentity(mode: DemoIdentityMode) {
+          currentMode = mode;
+          storeDevIdentity(mode);
+          if (mode === 'guest') return null;
+          return api.getMe();
+        },
+      };
+      return {
+        api,
+        auth,
+        isMockMode: false,
       };
     }
 

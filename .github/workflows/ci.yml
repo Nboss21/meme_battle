@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+
+    services:
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Fail if any .env file is tracked
+        run: |
+          TRACKED_ENV=$(git ls-files | grep -E '(^|/)\.env(\.|$)' | grep -v '\.env\.example$' || true)
+          if [ -n "$TRACKED_ENV" ]; then
+            echo "ERROR: Tracked .env file(s) found:"
+            echo "$TRACKED_ENV"
+            exit 1
+          fi
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            client/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Install client dependencies
+        working-directory: client
+        run: npm ci
+
+      - name: Run backend API tests
+        working-directory: backend
+        env:
+          TEST_REDIS_URL: redis://localhost:6379
+        run: npx vitest run tests/api.test.js
+
+      - name: Run backend Redis and cache tests
+        working-directory: backend
+        env:
+          TEST_REDIS_URL: redis://localhost:6379
+        run: npx vitest run tests/cache.test.js
+
+      - name: Run client tests
+        working-directory: client
+        run: npm test
+
+      - name: Build client
+        working-directory: client
+        run: npm run build
+
+      - name: Audit backend dependencies (high+)
+        working-directory: backend
+        run: npm audit --audit-level=high
+
+      - name: Audit client dependencies (high+)
+        working-directory: client
+        run: npm audit --audit-level=high

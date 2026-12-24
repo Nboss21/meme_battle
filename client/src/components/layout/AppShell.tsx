@@ -10,6 +10,7 @@ import type { DemoIdentityMode } from '../../types/domain';
 
 export function AppShell() {
   const {
+    auth,
     user,
     authLoading,
     isMockMode,
@@ -17,6 +18,8 @@ export function AppShell() {
     signOut,
     switchDemoIdentity,
   } = useAppContext();
+
+  const showIdentitySwitcher = isMockMode || Boolean(auth?.switchDemoIdentity);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -50,15 +53,17 @@ export function AppShell() {
         Skip to main content
       </a>
 
-      {isMockMode && (
+      {showIdentitySwitcher && (
         <div
           role="region"
-          aria-label="Development mock mode controls"
+          aria-label="Development identity switcher"
           className="bg-ink text-on-ink border-b-2 border-ink px-md py-xs"
         >
           <div className="max-w-[1240px] mx-auto flex flex-wrap items-center justify-between gap-sm">
             <span className="font-mono text-mono-sm uppercase tracking-wide text-primary">
-              DEMO MODE · Mock Data Active (Dev Only)
+              {isMockMode
+                ? 'DEMO MODE · Mock Data Active (Dev Only)'
+                : 'DEV MODE · Auth Bypass Active (Live Backend)'}
             </span>
             <div className="flex items-center gap-xs" role="group" aria-label="Switch demo identity">
               {(['guest', 'user', 'admin'] as const).map((mode) => {

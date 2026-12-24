@@ -7,4 +7,9 @@ export const env = {
   adminSub: process.env.ADMIN_SUB || '',
   nameClaim: process.env.AUTH_NAME_CLAIM || 'name',
   redisUrl: process.env.REDIS_URL || '',
+  upstashRedisRestUrl: process.env.UPSTASH_REDIS_REST_URL || '',
+  upstashRedisRestToken: process.env.UPSTASH_REDIS_REST_TOKEN || '',
+  devAuthBypass: process.env.DEV_AUTH_BYPASS === 'true',
+  devUserSub: process.env.DEV_USER_SUB || 'dev-user-1',
+  devUserName: process.env.DEV_USER_NAME || 'Dev Player',
 };

@@ -1,8 +1,11 @@
+import { invalidateCacheKey, readThroughCache } from '../config/cache.js';
 import { HttpError } from '../utils/httpError.js';
 
 const DUPLICATE_CODES = new Set(['SQLITE_CONSTRAINT_UNIQUE', 'SQLITE_CONSTRAINT_PRIMARYKEY']);
+export const CAPTIONS_LIST_KEY = 'captions:all';
+export const CAPTIONS_TTL_SECONDS = 30;
 
-export function createCaptionService({ db, memeService, leaderboardService }) {
+export function createCaptionService({ db, memeService, leaderboardService, cache = null }) {
   const selectCaptions = `
     SELECT c.id, c.meme_id AS memeId, c.text, u.name AS author, COUNT(v.user_id) AS votes
     FROM captions c
@@ -22,8 +25,21 @@ export function createCaptionService({ db, memeService, leaderboardService }) {
     return caption;
   }
 
+  async function invalidateCaches(memeId) {
+    await Promise.all([
+      leaderboardService.invalidate(memeId),
+      invalidateCacheKey(cache, CAPTIONS_LIST_KEY),
+    ]);
+  }
+
   return {
-    list: () => listAll.all(),
+    list: () =>
+      readThroughCache({
+        cache,
+        key: CAPTIONS_LIST_KEY,
+        ttlSeconds: CAPTIONS_TTL_SECONDS,
+        load: () => listAll.all(),
+      }),
 
     async create({ memeId, userId, text }) {
       if (!memeService.exists(memeId)) {
@@ -31,7 +47,7 @@ export function createCaptionService({ db, memeService, leaderboardService }) {
       }
       const { lastInsertRowid } = insertCaption.run(memeId, userId, text);
       const created = findPublic.get(lastInsertRowid);
-      await leaderboardService.invalidate(memeId);
+      await invalidateCaches(memeId);
       return created;
     },
 
@@ -50,7 +66,7 @@ export function createCaptionService({ db, memeService, leaderboardService }) {
         throw err;
       }
       const updated = findPublic.get(captionId);
-      await leaderboardService.invalidate(caption.meme_id);
+      await invalidateCaches(caption.meme_id);
       return updated;
     },
 
@@ -58,7 +74,7 @@ export function createCaptionService({ db, memeService, leaderboardService }) {
     async remove(captionId) {
       const caption = findOrFail(captionId);
       deleteCaption.run(captionId);
-      await leaderboardService.invalidate(caption.meme_id);
+      await invalidateCaches(caption.meme_id);
     },
   };
 }
