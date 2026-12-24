@@ -1,0 +1,8 @@
+---
+description: Create shared styles, navigation, typed services and interactive demo data.
+---
+1. Translate the inspected tokens to Tailwind theme variables and small reusable styles. Load fonts with fallbacks. Use static class mappings for variants. Implement shared button, avatar, badge, dialog, feedback and loading primitives as needed.
+2. Set up BrowserRouter with / and /leaderboard, active desktop and mobile navigation, user menu, sign out, accessible main region and a fallback route. Document SPA history fallback for the host. Respect the auth teammate's callback path.
+3. Define typed User, Meme, Caption, Ranking, CacheMeta and ApiError models. Model role as user or admin. Distinguish unknown viewer vote status from false. Define getMe, currentMeme, listCaptions, submitCaption, vote, leaderboard and removeCaption operations plus a separate session interface. Accept AbortSignal for reads.
+4. Create a stateful in-memory demo adapter using the same interface. Seed one meme, multiple authors, ranked captions and tied scores. Support guest, player and admin through a clearly marked dev-only switch. Simulate ownership, duplicate rejection, count changes, delete and ranking recomputation. Mark cache fixtures as simulated. Include empty, slow and error test fixtures. Keep data consistent across route changes.
+5. Select mocks only when import.meta.env.DEV and VITE_USE_MOCKS equals "true", using a conditional dynamic import. Inject fixtures directly in tests. Provide live HTTP adapter and explicit unavailable-auth state until connected. Verify production build cannot enable demo users. Check shell at 390 and 1440px.
