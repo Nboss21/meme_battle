@@ -85,7 +85,7 @@ export function CaptionSuccessOverlay({
       <aside
         role="status"
         aria-live="polite"
-        className="hidden sm:flex pointer-events-auto nb-shadow-lg nb-border-3 bg-success text-on-success rounded-lg p-lg relative flex-col gap-md"
+        className="hidden sm:flex pointer-events-auto nb-shadow-lg nb-border-3 bg-success text-on-success rounded-lg p-lg relative flex-col gap-md max-h-[calc(100vh-2rem)] overflow-y-auto"
       >
         <button
           type="button"

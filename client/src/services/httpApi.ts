@@ -4,13 +4,23 @@ import type {
   CacheMeta,
   CacheStatus,
   Caption,
+  CaptionReport,
   CaptionSort,
+  GlobalLeaderboardEntry,
   LeaderboardResponse,
   Meme,
   MemeBattleApi,
+  MemeInput,
+  MemeSubmission,
+  MemeSubmissionStatus,
+  MemeSummary,
+  PlayerBadge,
   RankingEntry,
+  ReactionCounts,
+  ReactionEmoji,
   RemoveCaptionResult,
   User,
+  UserStats,
   VoteResult,
 } from '../types/domain';
 
@@ -168,6 +178,7 @@ function parseUser(data: unknown): User | null {
     id,
     username,
     displayName,
+    email: typeof data.email === 'string' ? data.email : null,
     initials: asString(data.initials, deriveInitials(displayName)),
     avatarColor: asAvatarColor(data.avatarColor, displayName),
     role,
@@ -183,6 +194,8 @@ function parseMeme(data: unknown): Meme {
   const rawImageUrl = asString(data.image_url, asString(data.imageUrl));
   const title = asString(data.title, `Battle #${String(numericId).padStart(3, '0')}`);
 
+  const closesAt = typeof data.closesAt === 'string' ? data.closesAt : null;
+  const isClosed = Boolean(closesAt && new Date(closesAt).getTime() <= Date.now());
   return {
     id,
     battleNumber: asNumber(data.battleNumber, numericId),
@@ -190,8 +203,41 @@ function parseMeme(data: unknown): Meme {
     imageUrl: isTrustedImageUrl(rawImageUrl) ? rawImageUrl : '',
     altText: asString(data.altText, title),
     captionCount: asNumber(data.captionCount, 0),
-    isLive: typeof data.isLive === 'boolean' ? data.isLive : true,
+    isLive: typeof data.isLive === 'boolean' ? data.isLive : !isClosed,
+    closesAt,
+    isClosed,
+    oneCaptionPerUser: Boolean(data.oneCaptionPerUser),
   };
+}
+
+function parseReactions(data: unknown): ReactionCounts {
+  const r = isRecord(data) ? data : {};
+  return {
+    laugh: asNumber(r.laugh, 0),
+    fire: asNumber(r.fire, 0),
+    skull: asNumber(r.skull, 0),
+  };
+}
+
+function parseMyReactions(data: unknown): ReactionEmoji[] {
+  if (!Array.isArray(data)) return [];
+  return data.filter((v): v is ReactionEmoji => v === 'laugh' || v === 'fire' || v === 'skull');
+}
+
+function parseBadges(data: unknown): PlayerBadge[] {
+  if (!Array.isArray(data)) return [];
+  return data.filter(isRecord).map((b) => ({
+    id: asString(b.id),
+    label: asString(b.label),
+    tone:
+      b.tone === 'primary' ||
+      b.tone === 'secondary' ||
+      b.tone === 'success' ||
+      b.tone === 'danger' ||
+      b.tone === 'accent-pink'
+        ? b.tone
+        : 'primary',
+  }));
 }
 
 function parseCaption(data: unknown): Caption {
@@ -223,6 +269,8 @@ function parseCaption(data: unknown): Caption {
         : data.viewerHasVoted === null
           ? null
           : undefined,
+    reactions: parseReactions(data.reactions),
+    myReactions: parseMyReactions(data.myReactions),
   };
 }
 
@@ -269,6 +317,75 @@ function sortCaptionsClientSide(list: Caption[], sort: CaptionSort): Caption[] {
   });
 }
 
+function parseMemeSummary(data: unknown): MemeSummary {
+  if (!isRecord(data)) {
+    throw new ApiError(500, 'SERVER_ERROR', 'Invalid meme summary response.');
+  }
+  const numericId = typeof data.id === 'number' ? data.id : Number(data.id) || 1;
+  const rawImageUrl = asString(data.image_url, asString(data.imageUrl));
+  const title = asString(data.title, `Battle #${String(numericId).padStart(3, '0')}`);
+  const closesAt = typeof data.closesAt === 'string' ? data.closesAt : null;
+  const isClosed = Boolean(data.isClosed || (closesAt && new Date(closesAt).getTime() <= Date.now()));
+  return {
+    id: String(data.id ?? numericId),
+    battleNumber: numericId,
+    label: `BATTLE #${String(numericId).padStart(3, '0')}`,
+    title,
+    imageUrl: isTrustedImageUrl(rawImageUrl) ? rawImageUrl : '',
+    captionCount: asNumber(data.captionCount, 0),
+    winningCaption: typeof data.winningCaption === 'string' ? data.winningCaption : null,
+    winningVotes: typeof data.winningVotes === 'number' ? data.winningVotes : null,
+    isLive: Boolean(data.isLive),
+    closesAt,
+    isClosed,
+    oneCaptionPerUser: Boolean(data.oneCaptionPerUser),
+  };
+}
+
+function parseMemeSubmission(data: unknown): MemeSubmission {
+  if (!isRecord(data)) {
+    throw new ApiError(500, 'SERVER_ERROR', 'Invalid meme submission response.');
+  }
+  const rawStatus = asString(data.status, 'PENDING').toUpperCase();
+  const status: MemeSubmissionStatus =
+    rawStatus === 'APPROVED' || rawStatus === 'REJECTED' ? rawStatus : 'PENDING';
+  const rawImageUrl = asString(data.imageUrl, asString(data.image_url));
+  return {
+    id: String(data.id ?? ''),
+    title: asString(data.title),
+    imageUrl: isTrustedImageUrl(rawImageUrl) ? rawImageUrl : '',
+    status,
+    rejectionReason: typeof data.rejectionReason === 'string' ? data.rejectionReason : null,
+    submittedBy: asString(data.submittedBy, asString(data.submitted_by)),
+    submitterName: asString(data.submitterName, asString(data.submitter_name, 'Anonymous')),
+    reviewedBy: typeof data.reviewedBy === 'string' ? data.reviewedBy : null,
+    createdAt: asString(data.createdAt, asString(data.created_at)),
+    reviewedAt: typeof data.reviewedAt === 'string' ? data.reviewedAt : null,
+  };
+}
+
+function buildMemeRequestInit(input: MemeInput): RequestInit {
+  if (input.file) {
+    const form = new FormData();
+    form.append('title', input.title);
+    form.append('image', input.file);
+    if (input.closesAt) form.append('closesAt', input.closesAt);
+    if (input.oneCaptionPerUser !== undefined) {
+      form.append('oneCaptionPerUser', String(input.oneCaptionPerUser));
+    }
+    return { method: 'POST', body: form };
+  }
+  return {
+    method: 'POST',
+    body: JSON.stringify({
+      title: input.title,
+      imageUrl: input.imageUrl,
+      ...(input.closesAt ? { closesAt: input.closesAt } : {}),
+      ...(input.oneCaptionPerUser !== undefined ? { oneCaptionPerUser: input.oneCaptionPerUser } : {}),
+    }),
+  };
+}
+
 function buildApiUrl(baseUrl: string, path: string): string {
   const normalizedBase = baseUrl.replace(/\/+$/, '');
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
@@ -296,7 +413,7 @@ export function createHttpMemeBattleApi(config: HttpApiConfig): MemeBattleApi {
     if (isWrite) {
       // Backend CSRF guard requires this custom header on every POST/DELETE.
       headers.set('X-Requested-With', 'XMLHttpRequest');
-      if (init.body !== undefined && !headers.has('Content-Type')) {
+      if (init.body !== undefined && !(init.body instanceof FormData) && !headers.has('Content-Type')) {
         headers.set('Content-Type', 'application/json');
       }
     }
@@ -373,14 +490,82 @@ export function createHttpMemeBattleApi(config: HttpApiConfig): MemeBattleApi {
       }
     },
 
+    async updateProfile(patch: { name?: string; avatarColor?: AvatarColor }): Promise<User> {
+      const res = await request('/me', {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      });
+      const user = parseUser(await res.json());
+      if (!user) throw new ApiError(500, 'SERVER_ERROR', 'Invalid profile response.');
+      return user;
+    },
+
+    async getMyStats(signal?: AbortSignal): Promise<UserStats> {
+      const res = await request('/me/stats', { method: 'GET', signal });
+      const json: unknown = await res.json();
+      if (!isRecord(json)) throw new ApiError(500, 'SERVER_ERROR', 'Invalid stats response.');
+      const subs = isRecord(json.submissions) ? json.submissions : {};
+      const recentRaw = Array.isArray(json.recentCaptions) ? json.recentCaptions : [];
+      return {
+        captionCount: asNumber(json.captionCount, 0),
+        votesReceived: asNumber(json.votesReceived, 0),
+        battleWins: asNumber(json.battleWins, 0),
+        submissions: {
+          pending: asNumber(subs.pending, 0),
+          approved: asNumber(subs.approved, 0),
+          rejected: asNumber(subs.rejected, 0),
+        },
+        badges: parseBadges(json.badges),
+        recentCaptions: recentRaw.filter(isRecord).map((row) => ({
+          id: String(row.id ?? ''),
+          memeId: String(row.memeId ?? ''),
+          memeTitle: asString(row.memeTitle, 'Battle'),
+          text: asString(row.text),
+          createdAt: asString(row.createdAt),
+          votes: asNumber(row.votes, 0),
+        })),
+      };
+    },
+
     async currentMeme(signal?: AbortSignal): Promise<Meme> {
       const res = await request('/memes/current', { method: 'GET', signal });
       const json: unknown = await res.json();
       return parseMeme(json);
     },
 
-    async listCaptions(memeId: string, sort: CaptionSort, signal?: AbortSignal): Promise<Caption[]> {
-      const res = await request('/captions', {
+    async listMemes(signal?: AbortSignal): Promise<MemeSummary[]> {
+      const res = await request('/memes', { method: 'GET', signal });
+      const json: unknown = await res.json();
+      const raw = isRecord(json) && Array.isArray(json.data) ? json.data : [];
+      return raw.map(parseMemeSummary);
+    },
+
+    async getMeme(memeId: string, signal?: AbortSignal): Promise<Meme> {
+      const res = await request(`/memes/${encodeURIComponent(memeId)}`, { method: 'GET', signal });
+      return parseMeme(await res.json());
+    },
+
+    async updateMeme(
+      memeId: string,
+      patch: { title?: string; closesAt?: string | null; oneCaptionPerUser?: boolean },
+    ): Promise<Meme> {
+      const res = await request(`/admin/memes/${encodeURIComponent(memeId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      });
+      return parseMeme(await res.json());
+    },
+
+    async deleteMeme(memeId: string): Promise<void> {
+      await request(`/admin/memes/${encodeURIComponent(memeId)}`, { method: 'DELETE' });
+    },
+
+    async listCaptions(memeId: string, sort: CaptionSort, signal?: AbortSignal, search?: string): Promise<Caption[]> {
+      const params = new URLSearchParams();
+      if (memeId) params.set('memeId', memeId);
+      if (search?.trim()) params.set('q', search.trim());
+      const query = params.toString() ? `?${params.toString()}` : '';
+      const res = await request(`/captions${query}`, {
         method: 'GET',
         signal,
       });
@@ -427,11 +612,108 @@ export function createHttpMemeBattleApi(config: HttpApiConfig): MemeBattleApi {
       };
     },
 
+    async unvote(captionId: string): Promise<{ captionId: string; voteCount: number; viewerHasVoted: false }> {
+      const res = await request(`/captions/${encodeURIComponent(captionId)}/vote`, {
+        method: 'DELETE',
+      });
+      const json: unknown = await res.json();
+      const voteCount = isRecord(json)
+        ? typeof json.votes === 'number'
+          ? json.votes
+          : asNumber(json.voteCount, 0)
+        : 0;
+      return {
+        captionId,
+        voteCount,
+        viewerHasVoted: false,
+      };
+    },
+
+    async toggleReaction(
+      captionId: string,
+      emoji: ReactionEmoji,
+    ): Promise<{ captionId: string; reactions: ReactionCounts; myReactions: ReactionEmoji[] }> {
+      const res = await request(`/captions/${encodeURIComponent(captionId)}/reactions`, {
+        method: 'POST',
+        body: JSON.stringify({ emoji }),
+      });
+      const json: unknown = await res.json();
+      if (!isRecord(json)) throw new ApiError(500, 'SERVER_ERROR', 'Invalid reaction response.');
+      return {
+        captionId,
+        reactions: parseReactions(json.reactions),
+        myReactions: parseMyReactions(json.myReactions),
+      };
+    },
+
+    async reportCaption(captionId: string, reason: string): Promise<void> {
+      await request(`/captions/${encodeURIComponent(captionId)}/report`, {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      });
+    },
+
+    async listReports(status: 'OPEN' | 'RESOLVED' | 'DISMISSED' | 'ALL' = 'OPEN'): Promise<CaptionReport[]> {
+      const res = await request(`/admin/reports?status=${encodeURIComponent(status)}`, { method: 'GET' });
+      const json: unknown = await res.json();
+      const raw = isRecord(json) && Array.isArray(json.data) ? json.data : [];
+      return raw.filter(isRecord).map((r) => ({
+        id: String(r.id ?? ''),
+        captionId: String(r.captionId ?? ''),
+        memeId: String(r.memeId ?? ''),
+        captionText: asString(r.captionText),
+        authorName: asString(r.authorName, 'Anonymous'),
+        reporterName: asString(r.reporterName, 'Anonymous'),
+        reason: asString(r.reason),
+        status: r.status === 'RESOLVED' || r.status === 'DISMISSED' ? r.status : 'OPEN',
+        createdAt: asString(r.createdAt),
+        resolvedAt: typeof r.resolvedAt === 'string' ? r.resolvedAt : null,
+      }));
+    },
+
+    async resolveReport(reportId: string, action: 'dismiss' | 'delete_caption'): Promise<void> {
+      await request(`/admin/reports/${encodeURIComponent(reportId)}/resolve`, {
+        method: 'POST',
+        body: JSON.stringify({ action }),
+      });
+    },
+
+    async globalLeaderboard(signal?: AbortSignal): Promise<{ entries: GlobalLeaderboardEntry[]; cache: CacheMeta }> {
+      const res = await request('/leaderboard/global', { method: 'GET', signal });
+      const cache = parseCacheHeaders(res.headers);
+      const json: unknown = await res.json();
+      const raw = isRecord(json) && Array.isArray(json.data) ? json.data : [];
+      const entries: GlobalLeaderboardEntry[] = raw.filter(isRecord).map((e, idx) => {
+        const name = asString(e.displayName, 'Anonymous');
+        return {
+          rank: asNumber(e.rank, idx + 1),
+          userId: asString(e.userId),
+          displayName: name,
+          initials: deriveInitials(name),
+          avatarColor: asAvatarColor(e.avatarColor, name),
+          captionCount: asNumber(e.captionCount, 0),
+          votesReceived: asNumber(e.votesReceived, 0),
+          battleWins: asNumber(e.battleWins, 0),
+          badges: parseBadges(e.badges),
+          isOwner: Boolean(e.isOwner),
+        };
+      });
+      return { entries, cache };
+    },
+
+    async deleteOwnCaption(captionId: string): Promise<RemoveCaptionResult> {
+      await request(`/captions/${encodeURIComponent(captionId)}`, {
+        method: 'DELETE',
+      });
+      return { captionId, removed: true };
+    },
+
     async leaderboard(
       memeId: string,
       options?: { bypassBrowserCache?: boolean; signal?: AbortSignal },
     ): Promise<LeaderboardResponse> {
-      const res = await request('/leaderboard', {
+      const query = memeId ? `?memeId=${encodeURIComponent(memeId)}` : '';
+      const res = await request(`/leaderboard${query}`, {
         method: 'GET',
         cache: options?.bypassBrowserCache ? 'no-store' : 'default',
         signal: options?.signal,
@@ -461,5 +743,93 @@ export function createHttpMemeBattleApi(config: HttpApiConfig): MemeBattleApi {
       });
       return { captionId, removed: true };
     },
+
+    async submitMeme(input: MemeInput): Promise<MemeSubmission> {
+      const res = await request('/memes/submissions', buildMemeRequestInit(input));
+      return parseMemeSubmission(await res.json());
+    },
+
+    async listMySubmissions(signal?: AbortSignal): Promise<MemeSubmission[]> {
+      const res = await request('/memes/submissions/mine', { method: 'GET', signal });
+      const json: unknown = await res.json();
+      const raw = isRecord(json) && Array.isArray(json.data) ? json.data : [];
+      return raw.map(parseMemeSubmission);
+    },
+
+    async createMemeDirect(input: MemeInput): Promise<Meme> {
+      const res = await request('/admin/memes', buildMemeRequestInit(input));
+      return parseMeme(await res.json());
+    },
+
+    async listSubmissions(status?: MemeSubmissionStatus, signal?: AbortSignal): Promise<MemeSubmission[]> {
+      const query = status ? `?status=${encodeURIComponent(status)}` : '';
+      const res = await request(`/admin/submissions${query}`, { method: 'GET', signal });
+      const json: unknown = await res.json();
+      const raw = isRecord(json) && Array.isArray(json.data) ? json.data : [];
+      return raw.map(parseMemeSubmission);
+    },
+
+    async approveSubmission(submissionId: string): Promise<{ submission: MemeSubmission; meme: Meme }> {
+      const res = await request(`/admin/submissions/${encodeURIComponent(submissionId)}/approve`, {
+        method: 'POST',
+      });
+      const json: unknown = await res.json();
+      if (!isRecord(json)) {
+        throw new ApiError(500, 'SERVER_ERROR', 'Invalid approval response.');
+      }
+      return {
+        submission: parseMemeSubmission(json.submission),
+        meme: parseMeme(json.meme),
+      };
+    },
+
+    async rejectSubmission(submissionId: string, reason?: string): Promise<{ submission: MemeSubmission }> {
+      const trimmed = reason?.trim();
+      const res = await request(`/admin/submissions/${encodeURIComponent(submissionId)}/reject`, {
+        method: 'POST',
+        ...(trimmed ? { body: JSON.stringify({ reason: trimmed }) } : {}),
+      });
+      const json: unknown = await res.json();
+      if (!isRecord(json)) {
+        throw new ApiError(500, 'SERVER_ERROR', 'Invalid rejection response.');
+      }
+      return {
+        submission: parseMemeSubmission(json.submission),
+      };
+    },
   };
+}
+
+export async function localAuthRequest(
+  baseUrl: string,
+  path: '/auth/login' | '/auth/register',
+  payload: Record<string, string>,
+): Promise<{ token: string; user: User }> {
+  const res = await fetch(buildApiUrl(baseUrl, path), {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
+    },
+    credentials: 'include',
+    body: JSON.stringify(payload),
+  });
+  let body: unknown = null;
+  try {
+    body = await res.json();
+  } catch {
+    body = null;
+  }
+  if (!res.ok) {
+    throw normalizeError(res.status, body);
+  }
+  if (!isRecord(body) || typeof body.token !== 'string') {
+    throw new ApiError(500, 'SERVER_ERROR', 'Invalid authentication response.');
+  }
+  const user = parseUser(body.user);
+  if (!user) {
+    throw new ApiError(500, 'SERVER_ERROR', 'Invalid user returned by authentication.');
+  }
+  return { token: body.token, user };
 }

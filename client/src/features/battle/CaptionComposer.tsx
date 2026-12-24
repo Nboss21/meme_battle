@@ -8,6 +8,7 @@ export interface CaptionComposerProps {
   onDraftChange: (value: string) => void;
   isGuest: boolean;
   isSubmitting: boolean;
+  disabled?: boolean;
   validationError: string | null;
   submitError: string | null;
   onSubmit: () => void;
@@ -20,6 +21,7 @@ export function CaptionComposer({
   onDraftChange,
   isGuest,
   isSubmitting,
+  disabled = false,
   validationError,
   submitError,
   onSubmit,
@@ -28,6 +30,7 @@ export function CaptionComposer({
 }: CaptionComposerProps) {
   const charCount = draft.length;
   const hasError = Boolean(validationError || submitError);
+  const isLocked = isSubmitting || disabled;
 
   return (
     <form
@@ -68,10 +71,10 @@ export function CaptionComposer({
           maxLength={CAPTION_MAX_LENGTH}
           value={draft}
           onChange={(e) => onDraftChange(e.target.value)}
-          disabled={isSubmitting}
+          disabled={isLocked}
           aria-invalid={hasError ? 'true' : undefined}
           aria-describedby={hasError ? 'caption-composer-error' : undefined}
-          placeholder="Your funniest thought goes here..."
+          placeholder={disabled ? 'This battle round is closed.' : 'Your funniest thought goes here...'}
           className={[
             'nb-shadow w-full min-h-[104px] bg-light-surface text-ink rounded px-md py-md font-body text-body-md placeholder:text-ink/50 focus:outline-none focus:ring-2 resize-none disabled:opacity-60',
             hasError ? 'nb-border-danger-3 focus:ring-danger' : 'nb-border-3 focus:ring-secondary',
@@ -90,7 +93,11 @@ export function CaptionComposer({
         </div>
       )}
 
-      {isGuest ? (
+      {disabled ? (
+        <p className="nb-border-2 bg-light-surface-muted rounded px-md py-sm font-label text-label-md text-ink text-center uppercase">
+          Round closed — voting and new captions are locked.
+        </p>
+      ) : isGuest ? (
         <>
           <Button type="submit" variant="primary" size="lg" fullWidth>
             <Zap className="w-5 h-5 shrink-0" aria-hidden="true" />

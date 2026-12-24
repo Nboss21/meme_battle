@@ -1,4 +1,5 @@
-import { createHttpMemeBattleApi } from './httpApi';
+import { createAuth0Client } from '@auth0/auth0-spa-js';
+import { createHttpMemeBattleApi, localAuthRequest } from './httpApi';
 import { ApiError } from '../types/domain';
 import type { AuthSessionAdapter, DemoIdentityMode, MemeBattleApi } from '../types/domain';
 
@@ -9,10 +10,16 @@ export interface ServiceContainer {
 }
 
 const useMocks = import.meta.env.DEV && import.meta.env.VITE_USE_MOCKS === 'true';
+const auth0Domain = import.meta.env.VITE_AUTH0_DOMAIN?.trim() || '';
+const auth0ClientId = import.meta.env.VITE_AUTH0_CLIENT_ID?.trim() || '';
+const auth0Audience = import.meta.env.VITE_AUTH0_AUDIENCE?.trim() || '';
+const useAuth0 = !useMocks && Boolean(auth0Domain && auth0ClientId);
 const useDevAuthSwitcher =
-  import.meta.env.DEV && !useMocks && import.meta.env.VITE_DEV_AUTH_SWITCHER === 'true';
-const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
+  import.meta.env.DEV && !useMocks && !useAuth0 && import.meta.env.VITE_DEV_AUTH_SWITCHER === 'true';
+const apiUrl = import.meta.env.VITE_API_URL || '/api';
+
 const DEV_IDENTITY_KEY = 'meme-battle:dev-identity';
+const LOCAL_TOKEN_KEY = 'meme-battle:auth-token';
 
 const DEV_TOKEN_BY_MODE: Record<DemoIdentityMode, string> = {
   guest: 'dev:guest',
@@ -20,39 +27,27 @@ const DEV_TOKEN_BY_MODE: Record<DemoIdentityMode, string> = {
   admin: 'dev:dev-user-1',
 };
 
+function readStorage(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key: string, value: string | null) {
+  try {
+    if (value === null) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
 function readStoredDevIdentity(): DemoIdentityMode {
-  try {
-    const val = window.localStorage.getItem(DEV_IDENTITY_KEY);
-    if (val === 'guest' || val === 'user' || val === 'admin') return val;
-  } catch {
-    // Ignore storage access errors
-  }
+  const val = readStorage(DEV_IDENTITY_KEY);
+  if (val === 'guest' || val === 'user' || val === 'admin') return val;
   return 'admin';
-}
-
-function storeDevIdentity(mode: DemoIdentityMode) {
-  try {
-    window.localStorage.setItem(DEV_IDENTITY_KEY, mode);
-  } catch {
-    // Ignore storage access errors
-  }
-}
-
-function createUnavailableAuthAdapter(): AuthSessionAdapter {
-  return {
-    isMock: false,
-    isAvailable: false,
-    async signInWithGoogle() {
-      throw new ApiError(
-        503,
-        'AUTH_UNAVAILABLE',
-        'Google sign-in is not connected to the live auth provider yet. Complete mb-connect to enable it.',
-      );
-    },
-    async signOut() {
-      return;
-    },
-  };
 }
 
 let cachedPromise: Promise<ServiceContainer> | null = null;
@@ -71,45 +66,119 @@ export function getServices(): Promise<ServiceContainer> {
       };
     }
 
-    if (useDevAuthSwitcher) {
-      let currentMode: DemoIdentityMode = readStoredDevIdentity();
-      const api = createHttpMemeBattleApi({
-        baseUrl: apiUrl,
-        getAccessToken: () => DEV_TOKEN_BY_MODE[currentMode],
-      });
-      const auth: AuthSessionAdapter = {
-        isMock: false,
-        isAvailable: true,
-        async signInWithGoogle() {
-          currentMode = 'user';
-          storeDevIdentity(currentMode);
-          const me = await api.getMe();
-          if (!me) {
-            throw new ApiError(401, 'UNAUTHORIZED', 'Unable to switch to Player dev account.');
-          }
-          return me;
-        },
-        async signOut() {
-          currentMode = 'guest';
-          storeDevIdentity(currentMode);
-        },
-        async switchDemoIdentity(mode: DemoIdentityMode) {
-          currentMode = mode;
-          storeDevIdentity(mode);
-          if (mode === 'guest') return null;
-          return api.getMe();
-        },
-      };
-      return {
-        api,
-        auth,
-        isMockMode: false,
-      };
+    let localToken: string | null = readStorage(LOCAL_TOKEN_KEY);
+
+    const auth0 = useAuth0
+      ? await createAuth0Client({
+          domain: auth0Domain,
+          clientId: auth0ClientId,
+          authorizationParams: {
+            redirect_uri: window.location.origin,
+            ...(auth0Audience ? { audience: auth0Audience } : {}),
+          },
+          cacheLocation: 'localstorage',
+        })
+      : null;
+
+    if (auth0) {
+      const params = new URLSearchParams(window.location.search);
+      if (params.has('code') && params.has('state')) {
+        try {
+          await auth0.handleRedirectCallback();
+        } finally {
+          window.history.replaceState({}, document.title, window.location.pathname);
+        }
+      }
     }
 
+    let currentDevMode: DemoIdentityMode = readStoredDevIdentity();
+
+    const api = createHttpMemeBattleApi({
+      baseUrl: apiUrl,
+      getAccessToken: async () => {
+        if (localToken) return localToken;
+        if (auth0) {
+          try {
+            if (await auth0.isAuthenticated()) {
+              return (await auth0.getTokenSilently()) ?? null;
+            }
+          } catch {
+            // fall through
+          }
+        }
+        if (useDevAuthSwitcher) return DEV_TOKEN_BY_MODE[currentDevMode];
+        return null;
+      },
+    });
+
+    const auth: AuthSessionAdapter = {
+      isMock: false,
+      isAvailable: true,
+      supportsEmailAuth: true,
+
+      async signInWithEmail(email: string, password: string) {
+        const res = await localAuthRequest(apiUrl, '/auth/login', { email, password });
+        localToken = res.token;
+        writeStorage(LOCAL_TOKEN_KEY, localToken);
+        return res.user;
+      },
+
+      async registerWithEmail(name: string, email: string, password: string) {
+        const res = await localAuthRequest(apiUrl, '/auth/register', { name, email, password });
+        localToken = res.token;
+        writeStorage(LOCAL_TOKEN_KEY, localToken);
+        return res.user;
+      },
+
+      async signInWithGoogle() {
+        if (auth0) {
+          await auth0.loginWithRedirect({
+            authorizationParams: {
+              connection: 'google-oauth2',
+              redirect_uri: window.location.origin,
+              ...(auth0Audience ? { audience: auth0Audience } : {}),
+            },
+          });
+          throw new ApiError(0, 'NETWORK_ERROR', 'Redirecting to Google sign-in...');
+        }
+        throw new ApiError(
+          503,
+          'AUTH_UNAVAILABLE',
+          'Google sign-in is not configured yet. Use Email & Password above, or add VITE_AUTH0_DOMAIN and VITE_AUTH0_CLIENT_ID.',
+        );
+      },
+
+      async signOut() {
+        const hadLocal = Boolean(localToken);
+        localToken = null;
+        writeStorage(LOCAL_TOKEN_KEY, null);
+        if (useDevAuthSwitcher) {
+          currentDevMode = 'guest';
+          writeStorage(DEV_IDENTITY_KEY, 'guest');
+        }
+        if (auth0 && !hadLocal) {
+          await auth0.logout({ logoutParams: { returnTo: window.location.origin } });
+        }
+      },
+
+      ...(useDevAuthSwitcher
+        ? {
+            async switchDemoIdentity(mode: DemoIdentityMode) {
+              // Switching dev persona exits any local email/password session.
+              localToken = null;
+              writeStorage(LOCAL_TOKEN_KEY, null);
+              currentDevMode = mode;
+              writeStorage(DEV_IDENTITY_KEY, mode);
+              if (mode === 'guest') return null;
+              return api.getMe();
+            },
+          }
+        : {}),
+    };
+
     return {
-      api: createHttpMemeBattleApi({ baseUrl: apiUrl }),
-      auth: createUnavailableAuthAdapter(),
+      api,
+      auth,
       isMockMode: false,
     };
   })();

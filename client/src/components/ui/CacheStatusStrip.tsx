@@ -88,7 +88,7 @@ export function CacheStatusStrip({
           onClick={onRefresh}
           disabled={isRefreshing}
           aria-label="Refresh Redis leaderboard cache"
-          className="nb-btn inline-flex items-center justify-center min-w-[44px] min-h-[44px] bg-light-surface border-2 border-ink rounded hover:bg-primary cursor-pointer disabled:opacity-60"
+          className="nb-btn ml-auto inline-flex items-center justify-center min-w-[44px] min-h-[44px] bg-light-surface border-2 border-ink rounded hover:bg-primary cursor-pointer disabled:opacity-60"
         >
           <RefreshCw
             className={['w-4 h-4 text-ink', isRefreshing ? 'animate-spin' : ''].join(' ')}
@@ -100,8 +100,8 @@ export function CacheStatusStrip({
   }
 
   return (
-    <div className="bg-light-surface-muted border-t-2 border-ink px-md py-sm flex items-center justify-between gap-sm">
-      <div className="flex items-center gap-xs min-w-0">
+    <div className="bg-light-surface-muted border-t-2 border-ink px-sm sm:px-md py-sm flex flex-wrap items-center justify-between gap-xs sm:gap-sm">
+      <div className="flex flex-wrap items-center gap-xs min-w-0">
         <span
           role="status"
           className={[

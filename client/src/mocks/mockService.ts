@@ -2,16 +2,26 @@ import memeImage from '../assets/active-meme-challenge.jpg';
 import { ApiError } from '../types/domain';
 import type {
   AuthSessionAdapter,
+  AvatarColor,
   CacheMeta,
   Caption,
+  CaptionReport,
   CaptionSort,
   DemoIdentityMode,
+  GlobalLeaderboardEntry,
   LeaderboardResponse,
   Meme,
   MemeBattleApi,
+  MemeInput,
+  MemeSubmission,
+  MemeSubmissionStatus,
+  MemeSummary,
   RankingEntry,
+  ReactionCounts,
+  ReactionEmoji,
   RemoveCaptionResult,
   User,
+  UserStats,
   VoteResult,
 } from '../types/domain';
 
@@ -239,6 +249,15 @@ export function createMockMemeBattleBundle(options: MockServiceOptions = {}): Mo
     };
   }
 
+  let activeMeme: Meme = { ...INITIAL_MEME };
+  let submissions: MemeSubmission[] = [];
+  let nextSubmissionId = 1;
+
+  function resolveMockImageUrl(input: MemeInput): string {
+    if (input.file) return URL.createObjectURL(input.file);
+    return input.imageUrl;
+  }
+
   function sortCaptions(list: Caption[], sort: CaptionSort): Caption[] {
     const copy = [...list];
     if (sort === 'newest') {
@@ -280,19 +299,100 @@ export function createMockMemeBattleBundle(options: MockServiceOptions = {}): Mo
       return currentUser();
     },
 
+    async updateProfile(patch: { name?: string; avatarColor?: AvatarColor }): Promise<User> {
+      await wait();
+      const viewer = currentUser();
+      if (!viewer) throw new ApiError(401, 'UNAUTHORIZED', 'Sign in first.');
+      const next = {
+        ...viewer,
+        ...(patch.name ? { displayName: patch.name, username: patch.name } : {}),
+        ...(patch.avatarColor ? { avatarColor: patch.avatarColor } : {}),
+      };
+      return next;
+    },
+
+    async getMyStats(signal?: AbortSignal): Promise<UserStats> {
+      await wait(signal);
+      const viewer = currentUser();
+      if (!viewer) throw new ApiError(401, 'UNAUTHORIZED', 'Sign in first.');
+      const mine = captions.filter((c) => c.authorId === viewer.id);
+      const top = sortCaptions(captions, 'most-votes')[0];
+      return {
+        captionCount: mine.length,
+        votesReceived: mine.reduce((sum, c) => sum + c.voteCount, 0),
+        battleWins: top && top.authorId === viewer.id && top.voteCount > 0 ? 1 : 0,
+        submissions: {
+          pending: submissions.filter((s) => s.submittedBy === viewer.id && s.status === 'PENDING').length,
+          approved: submissions.filter((s) => s.submittedBy === viewer.id && s.status === 'APPROVED').length,
+          rejected: submissions.filter((s) => s.submittedBy === viewer.id && s.status === 'REJECTED').length,
+        },
+        recentCaptions: mine.map((c) => ({
+          id: c.id,
+          memeId: c.memeId,
+          memeTitle: activeMeme.altText,
+          text: c.text,
+          createdAt: c.createdAt,
+          votes: c.voteCount,
+        })),
+      };
+    },
+
     async currentMeme(signal?: AbortSignal): Promise<Meme> {
       await wait(signal);
       maybeThrowForcedError();
       return {
-        ...INITIAL_MEME,
+        ...activeMeme,
         captionCount: captions.length,
       };
     },
 
-    async listCaptions(memeId: string, sort: CaptionSort, signal?: AbortSignal): Promise<Caption[]> {
+    async listMemes(signal?: AbortSignal): Promise<MemeSummary[]> {
+      await wait(signal);
+      const top = sortCaptions(captions, 'most-votes')[0];
+      return [
+        {
+          id: activeMeme.id,
+          battleNumber: activeMeme.battleNumber,
+          label: activeMeme.label,
+          title: activeMeme.altText,
+          imageUrl: activeMeme.imageUrl,
+          captionCount: captions.length,
+          winningCaption: top?.text ?? null,
+          winningVotes: top?.voteCount ?? null,
+          isLive: true,
+        },
+      ];
+    },
+
+    async getMeme(_memeId: string, signal?: AbortSignal): Promise<Meme> {
+      await wait(signal);
+      return { ...activeMeme, captionCount: captions.length };
+    },
+
+    async updateMeme(
+      _memeId: string,
+      patch: { title?: string; closesAt?: string | null; oneCaptionPerUser?: boolean },
+    ): Promise<Meme> {
+      await wait();
+      if (patch.title !== undefined) activeMeme = { ...activeMeme, altText: patch.title };
+      if (patch.closesAt !== undefined) activeMeme = { ...activeMeme, closesAt: patch.closesAt };
+      if (patch.oneCaptionPerUser !== undefined) {
+        activeMeme = { ...activeMeme, oneCaptionPerUser: patch.oneCaptionPerUser };
+      }
+      return { ...activeMeme };
+    },
+
+    async deleteMeme(): Promise<void> {
+      await wait();
+    },
+
+    async listCaptions(memeId: string, sort: CaptionSort, signal?: AbortSignal, search?: string): Promise<Caption[]> {
       await wait(signal);
       maybeThrowForcedError();
-      const filtered = captions.filter((c) => c.memeId === memeId);
+      const q = search?.trim().toLowerCase() ?? '';
+      const filtered = captions.filter(
+        (c) => c.memeId === memeId && (!q || c.text.toLowerCase().includes(q) || c.authorUsername.toLowerCase().includes(q)),
+      );
       return sortCaptions(filtered, sort).map(decorateCaption);
     },
 
@@ -355,6 +455,63 @@ export function createMockMemeBattleBundle(options: MockServiceOptions = {}): Mo
       };
     },
 
+    async unvote(captionId: string): Promise<{ captionId: string; voteCount: number; viewerHasVoted: false }> {
+      await wait();
+      const viewer = currentUser();
+      if (!viewer) throw new ApiError(401, 'UNAUTHORIZED', 'Sign in first.');
+      const target = captions.find((c) => c.id === captionId);
+      if (!target) throw new ApiError(404, 'NOT_FOUND', 'That caption is no longer in the arena.');
+      const viewerVotes = votesByUser.get(viewer.id);
+      if (viewerVotes?.delete(captionId)) {
+        target.voteCount = Math.max(0, target.voteCount - 1);
+      }
+      cacheDirty = true;
+      return { captionId, voteCount: target.voteCount, viewerHasVoted: false };
+    },
+
+    async toggleReaction(
+      captionId: string,
+      _emoji: ReactionEmoji,
+    ): Promise<{ captionId: string; reactions: ReactionCounts; myReactions: ReactionEmoji[] }> {
+      await wait();
+      return { captionId, reactions: { laugh: 1, fire: 0, skull: 0 }, myReactions: ['laugh'] };
+    },
+
+    async reportCaption(): Promise<void> {
+      await wait();
+    },
+
+    async listReports(): Promise<CaptionReport[]> {
+      await wait();
+      return [];
+    },
+
+    async resolveReport(): Promise<void> {
+      await wait();
+    },
+
+    async globalLeaderboard(): Promise<{ entries: GlobalLeaderboardEntry[]; cache: CacheMeta }> {
+      await wait();
+      return {
+        entries: [],
+        cache: { status: 'BYPASS', ttlSeconds: 0, receivedAtMs: Date.now(), simulated: true },
+      };
+    },
+
+    async deleteOwnCaption(captionId: string): Promise<RemoveCaptionResult> {
+      await wait();
+      const viewer = currentUser();
+      if (!viewer) throw new ApiError(401, 'UNAUTHORIZED', 'Sign in first.');
+      const target = captions.find((c) => c.id === captionId);
+      if (!target) throw new ApiError(404, 'NOT_FOUND', 'Caption not found.');
+      if (viewer.role !== 'admin' && target.authorId !== viewer.id) {
+        throw new ApiError(403, 'FORBIDDEN', 'You can only delete your own captions.');
+      }
+      captions = captions.filter((c) => c.id !== captionId);
+      cacheDirty = true;
+      return { captionId, removed: true };
+    },
+
     async leaderboard(
       memeId: string,
       opts?: { bypassBrowserCache?: boolean; signal?: AbortSignal },
@@ -408,6 +565,102 @@ export function createMockMemeBattleBundle(options: MockServiceOptions = {}): Mo
       captions = captions.filter((c) => c.id !== captionId);
       cacheDirty = true;
       return { captionId, removed: true };
+    },
+
+    async submitMeme(input: MemeInput): Promise<MemeSubmission> {
+      await wait();
+      const viewer = currentUser();
+      if (!viewer) throw new ApiError(401, 'UNAUTHORIZED', 'Sign in to submit a meme.');
+      const submission: MemeSubmission = {
+        id: `sub-${nextSubmissionId++}`,
+        title: input.title.trim(),
+        imageUrl: resolveMockImageUrl(input),
+        status: 'PENDING',
+        rejectionReason: null,
+        submittedBy: viewer.id,
+        submitterName: viewer.displayName,
+        reviewedBy: null,
+        createdAt: new Date().toISOString(),
+        reviewedAt: null,
+      };
+      submissions = [submission, ...submissions];
+      return submission;
+    },
+
+    async listMySubmissions(): Promise<MemeSubmission[]> {
+      await wait();
+      const viewer = currentUser();
+      if (!viewer) return [];
+      return submissions.filter((s) => s.submittedBy === viewer.id);
+    },
+
+    async createMemeDirect(input: MemeInput): Promise<Meme> {
+      await wait();
+      const viewer = currentUser();
+      if (!viewer || viewer.role !== 'admin') {
+        throw new ApiError(403, 'FORBIDDEN', "You don't have permission to perform this action.");
+      }
+      const nextNum = activeMeme.battleNumber + 1;
+      activeMeme = {
+        id: String(nextNum),
+        battleNumber: nextNum,
+        label: `BATTLE #${String(nextNum).padStart(3, '0')}`,
+        imageUrl: resolveMockImageUrl(input),
+        altText: input.title.trim(),
+        captionCount: 0,
+        isLive: true,
+      };
+      cacheDirty = true;
+      return activeMeme;
+    },
+
+    async listSubmissions(status?: MemeSubmissionStatus): Promise<MemeSubmission[]> {
+      await wait();
+      const viewer = currentUser();
+      if (!viewer || viewer.role !== 'admin') {
+        throw new ApiError(403, 'FORBIDDEN', "You don't have permission to perform this action.");
+      }
+      return status ? submissions.filter((s) => s.status === status) : [...submissions];
+    },
+
+    async approveSubmission(submissionId: string): Promise<{ submission: MemeSubmission; meme: Meme }> {
+      await wait();
+      const viewer = currentUser();
+      if (!viewer || viewer.role !== 'admin') {
+        throw new ApiError(403, 'FORBIDDEN', "You don't have permission to perform this action.");
+      }
+      const target = submissions.find((s) => s.id === submissionId);
+      if (!target) throw new ApiError(404, 'NOT_FOUND', 'Submission not found.');
+      const nextNum = activeMeme.battleNumber + 1;
+      activeMeme = {
+        id: String(nextNum),
+        battleNumber: nextNum,
+        label: `BATTLE #${String(nextNum).padStart(3, '0')}`,
+        imageUrl: target.imageUrl,
+        altText: target.title,
+        captionCount: 0,
+        isLive: true,
+      };
+      target.status = 'APPROVED';
+      target.reviewedBy = viewer.id;
+      target.reviewedAt = new Date().toISOString();
+      cacheDirty = true;
+      return { submission: { ...target }, meme: activeMeme };
+    },
+
+    async rejectSubmission(submissionId: string, reason?: string): Promise<{ submission: MemeSubmission }> {
+      await wait();
+      const viewer = currentUser();
+      if (!viewer || viewer.role !== 'admin') {
+        throw new ApiError(403, 'FORBIDDEN', "You don't have permission to perform this action.");
+      }
+      const target = submissions.find((s) => s.id === submissionId);
+      if (!target) throw new ApiError(404, 'NOT_FOUND', 'Submission not found.');
+      target.status = 'REJECTED';
+      target.rejectionReason = reason?.trim() || null;
+      target.reviewedBy = viewer.id;
+      target.reviewedAt = new Date().toISOString();
+      return { submission: { ...target } };
     },
   };
 
