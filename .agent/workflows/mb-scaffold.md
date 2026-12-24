@@ -1,0 +1,9 @@
+---
+description: Set up or repair the React TypeScript and Tailwind frontend safely.
+---
+1. Locate the actual frontend root. Inspect manifests, lockfiles, git diff, Node constraints and teammate changes. Use repo scripts and package manager. Commands below assume npm in a new standalone client.
+2. Only if client is absent, from the repository root run npm create vite@latest client -- --template react-ts then enter client and run npm install. For an existing nonempty target, merge missing setup manually. Never approve file removal. Respect workspace install conventions and existing compatible versions.
+3. For new Tailwind v4 projects run npm install tailwindcss @tailwindcss/vite. Add tailwindcss() alongside react() in Vite plugins and import tailwindcss with @import "tailwindcss" in the entry CSS. Keep working older Tailwind setups intact. Remove starter art and conflicting demo layout styles only.
+4. Add react-router-dom if needed. Use Vitest, jsdom, React Testing Library, jest-dom and user-event as dev dependencies where absent. Configure jsdom, cleanup and jest-dom/vitest. Provide dev, typecheck (tsc -b for Vite project references), lint, test (vitest run), build and preview scripts. Preserve existing CI commands. Add a meaningful initial render test.
+5. Organize src/app, pages, components, features/battle, features/leaderboard, services, mocks and assets as needed. Reuse the team's auth module. Set Vite port 5173 with strictPort for the agreed callback. Add .env.example with public VITE_API_URL=http://localhost:3000/api and VITE_USE_MOCKS=false. Ignore .env.local and secret files. For the demo enable mocks only in an untracked local override without overwriting user settings.
+6. Check typecheck, test and build. Start dev server, confirm the rendered shell and report URL. Record scripts for the CI teammate.
