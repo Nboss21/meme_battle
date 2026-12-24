@@ -85,7 +85,7 @@ export function RemoveCaptionModal({
             </div>
           )}
 
-          <div className="flex items-center gap-md pt-xs">
+          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-sm sm:gap-md pt-xs">
             <button
               ref={cancelBtnRef}
               type="button"

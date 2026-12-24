@@ -100,16 +100,16 @@ export function createCache(config) {
  * Always falls back to `load()` with BYPASS if cache is null or Redis fails.
  */
 export async function readThroughCache({ cache, key, ttlSeconds, load }) {
-  if (!cache) return { data: load(), cacheStatus: 'BYPASS', ttl: 0 };
+  if (!cache) return { data: await load(), cacheStatus: 'BYPASS', ttl: 0 };
 
   try {
     const hit = await cache.get(key);
     if (hit) return { data: JSON.parse(hit.value), cacheStatus: 'HIT', ttl: hit.ttl };
   } catch {
-    return { data: load(), cacheStatus: 'BYPASS', ttl: 0 };
+    return { data: await load(), cacheStatus: 'BYPASS', ttl: 0 };
   }
 
-  const data = load();
+  const data = await load();
   try {
     await cache.set(key, JSON.stringify(data), ttlSeconds);
     return { data, cacheStatus: 'MISS', ttl: ttlSeconds };

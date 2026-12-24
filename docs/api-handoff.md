@@ -11,13 +11,13 @@ Updated after inspecting the real backend merged in `298e4c0` (`backend/`).
 
 | Method | Path | Auth | Request / Response | Frontend Status |
 | --- | --- | --- | --- | --- |
-| `GET` | `/api/health` | Public | `200 { status: "ok" }` | Documented |
-| `GET` | `/api/me` | Required | `200 { id, name, role: "USER" \| "ADMIN" }` | Wired in `httpApi.ts` |
-| `GET` | `/api/memes/current` | Public | `200 { id, title, image_url }` | Wired in `httpApi.ts` |
-| `GET` | `/api/captions` | Public | `200 [{ id, memeId, text, author, votes }]` (newest first) | Wired in `httpApi.ts` (client-side sort for `most-votes`) |
+| `GET` | `/api/health` | Public | `200 { status: "ok", database: "ok" }` | Documented |
+| `GET` | `/api/me` | Required | `200 { id, name, email, role: "USER" \| "ADMIN", avatarColor }` | Wired in `httpApi.ts` |
+| `GET` | `/api/memes/current` | Public | `200 { id, title, image_url, closesAt, oneCaptionPerUser }` | Wired in `httpApi.ts` |
+| `GET` | `/api/captions` | Public | `200 [{ id, memeId, authorId, text, author, authorAvatarColor, createdAt, votes, isOwner, viewerHasVoted, reactions, myReactions }]` (newest first) | Wired in `httpApi.ts` (client-side sort for `most-votes`) |
 | `POST` | `/api/captions` | Required | Body `{ memeId: number, text: string }`, header `X-Requested-With: XMLHttpRequest` → `201` caption | Wired in `httpApi.ts` |
 | `POST` | `/api/captions/:id/vote` | Required | No body, header `X-Requested-With: XMLHttpRequest` → `201 { id, memeId, text, author, votes }` | Wired in `httpApi.ts` |
-| `GET` | `/api/leaderboard` | Public | `200 { data: [{ rank, captionId, author, text, votes }] }`, headers `X-Cache` (`HIT`\|`MISS`\|`BYPASS`), `X-Cache-TTL` (seconds) | Wired in `httpApi.ts` & `CacheStatusStrip.tsx` |
+| `GET` | `/api/leaderboard` | Public | `200 { data: [{ rank, captionId, authorId, author, authorAvatarColor, text, votes, isOwner }] }`, headers `X-Cache` (`HIT`\|`MISS`\|`BYPASS`), `X-Cache-TTL` (seconds) | Wired in `httpApi.ts` & `CacheStatusStrip.tsx` |
 | `DELETE` | `/api/admin/captions/:id` | Admin | No body, header `X-Requested-With: XMLHttpRequest` → `204` | Wired in `httpApi.ts` |
 
 ### CORS & CSRF Contract (`backend/src/app.js`, `requestSecurity.js`)
@@ -38,13 +38,8 @@ Updated after inspecting the real backend merged in `298e4c0` (`backend/`).
 2. **Backend `.env` is empty**: Needs `ADMIN_SUB`, `AUTH_NAME_CLAIM`, `FRONTEND_ORIGIN`, `DATABASE_PATH`, and Auth0 issuer/audience variables.
 3. **Frontend OIDC SDK wrapper not yet added**: No Auth0/OIDC package or provider exists in the repository. `client/src/services/serviceFactory.ts` displays an explicit unavailable-auth message in live mode rather than simulating login. Once Member 3 supplies the SDK wrapper (`getAccessToken`, Google login/logout, silent token refresh), wire it into `serviceFactory.ts`.
 
-### Member 2 — Backend Contract Gaps (Non-Blocking for Read/Write, Required for Full UX)
-1. **`GET /api/captions` omits `authorId`, `createdAt`, `isOwner`, and `viewerHasVoted`**:
-   - Without `authorId` / `isOwner`, the frontend cannot pre-disable the viewer's own caption button reliably across reloads (never matches by display name). The backend still enforces `403 SELF_VOTE` on vote attempts, which the UI surfaces.
-   - Without `viewerHasVoted`, voted state resets on full page reload (tracked in-memory for the current session only; `409 DUPLICATE_VOTE` marks it voted if re-clicked).
-   - Without `createdAt`, client-side tie-breaking for `most-votes` falls back to caption `id`.
-2. **`GET /api/leaderboard` omits `authorId` / `isOwner`**:
-   - Shared Redis cache should stay user-agnostic, so the frontend cannot highlight "Your Best Rank" or "YOU" reliably from leaderboard entries without a separate personal endpoint or client-side match on a reliable `authorId`.
+### Member 2 — Backend Contract Gaps
+The previously missing caption author/viewer details and leaderboard author identity are now returned by the endpoints above.
 
 ### Member 4 — Redis & Runtime Verification
 1. **`backend/node_modules` not installed** and **`REDIS_URL` not configured** in `backend/.env` yet.

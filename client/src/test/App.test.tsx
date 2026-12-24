@@ -126,18 +126,24 @@ describe('Meme Battle App', () => {
     const ownCard = document.getElementById('caption-cap-7')!;
     expect(within(ownCard).getByRole('button', { name: /YOUR CAPTION/i })).toBeDisabled();
 
-    // cap-2 is pre-voted in mock seed
+    // cap-2 is pre-voted in mock seed and can be clicked to undo the vote
     const votedCard = document.getElementById('caption-cap-2')!;
-    expect(within(votedCard).getByRole('button', { name: /VOTED/i })).toBeDisabled();
+    expect(within(votedCard).getByRole('button', { name: /VOTED/i })).toHaveAttribute('aria-pressed', 'true');
 
-    // cap-1 can be upvoted and increments from 42 -> 43
+    // cap-1 can be upvoted and increments from 42 -> 43, then undone back to 42
     const leadCard = document.getElementById('caption-cap-1')!;
     expect(within(leadCard).getByText('42 VOTES')).toBeInTheDocument();
     await user.click(within(leadCard).getByRole('button', { name: /UPVOTE/i }));
 
     await waitFor(() => {
       expect(within(leadCard).getByText('43 VOTES')).toBeInTheDocument();
-      expect(within(leadCard).getByRole('button', { name: /VOTED/i })).toBeDisabled();
+      expect(within(leadCard).getByRole('button', { name: /VOTED/i })).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    await user.click(within(leadCard).getByRole('button', { name: /VOTED/i }));
+    await waitFor(() => {
+      expect(within(leadCard).getByText('42 VOTES')).toBeInTheDocument();
+      expect(within(leadCard).getByRole('button', { name: /UPVOTE/i })).toBeInTheDocument();
     });
   });
 

@@ -23,6 +23,8 @@ export interface AppContextValue {
   openSignInModal: (intent?: string) => void;
   closeSignInModal: () => void;
   signInWithGoogle: () => Promise<void>;
+  signInWithEmail: (email: string, password: string) => Promise<void>;
+  registerWithEmail: (name: string, email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   switchDemoIdentity: (mode: DemoIdentityMode) => Promise<void>;
   markSessionExpired: () => void;
@@ -116,6 +118,24 @@ export function AppProvider({ children, injectedServices }: AppProviderProps) {
     setDataVersion((v) => v + 1);
   }, []);
 
+  // Subscribe to realtime SSE updates in live HTTP mode so other tabs/LAN PCs stay in sync.
+  useEffect(() => {
+    if (!services || services.isMockMode || typeof EventSource === 'undefined') return;
+    let timer: number | null = null;
+    const base = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '');
+    const source = new EventSource(`${base}/events`);
+    source.addEventListener('update', () => {
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (mountedRef.current) bumpDataVersion();
+      }, 250);
+    });
+    return () => {
+      if (timer !== null) window.clearTimeout(timer);
+      source.close();
+    };
+  }, [services, bumpDataVersion]);
+
   const openSignInModal = useCallback((intent?: string) => {
     setAuthError(null);
     setSignInIntent(intent ?? null);
@@ -163,6 +183,64 @@ export function AppProvider({ children, injectedServices }: AppProviderProps) {
       }
     }
   }, [services, bumpDataVersion]);
+
+  const signInWithEmail = useCallback(
+    async (email: string, password: string) => {
+      if (!services?.auth.signInWithEmail) return;
+      setAuthError(null);
+      setAuthLoading(true);
+      try {
+        const signedIn = await services.auth.signInWithEmail(email, password);
+        if (mountedRef.current) {
+          setUser(signedIn);
+          setSessionExpired(false);
+          setSignInModalOpen(false);
+          setSignInIntent(null);
+          bumpDataVersion();
+        }
+      } catch (err) {
+        if (mountedRef.current) {
+          setAuthError(
+            err instanceof ApiError ? err.message : 'Invalid email or password.',
+          );
+        }
+      } finally {
+        if (mountedRef.current) {
+          setAuthLoading(false);
+        }
+      }
+    },
+    [services, bumpDataVersion],
+  );
+
+  const registerWithEmail = useCallback(
+    async (name: string, email: string, password: string) => {
+      if (!services?.auth.registerWithEmail) return;
+      setAuthError(null);
+      setAuthLoading(true);
+      try {
+        const signedIn = await services.auth.registerWithEmail(name, email, password);
+        if (mountedRef.current) {
+          setUser(signedIn);
+          setSessionExpired(false);
+          setSignInModalOpen(false);
+          setSignInIntent(null);
+          bumpDataVersion();
+        }
+      } catch (err) {
+        if (mountedRef.current) {
+          setAuthError(
+            err instanceof ApiError ? err.message : 'Could not create account.',
+          );
+        }
+      } finally {
+        if (mountedRef.current) {
+          setAuthLoading(false);
+        }
+      }
+    },
+    [services, bumpDataVersion],
+  );
 
   const signOut = useCallback(async () => {
     if (!services) return;
@@ -215,6 +293,8 @@ export function AppProvider({ children, injectedServices }: AppProviderProps) {
       openSignInModal,
       closeSignInModal,
       signInWithGoogle,
+      signInWithEmail,
+      registerWithEmail,
       signOut,
       switchDemoIdentity,
       markSessionExpired,
@@ -235,6 +315,8 @@ export function AppProvider({ children, injectedServices }: AppProviderProps) {
       openSignInModal,
       closeSignInModal,
       signInWithGoogle,
+      signInWithEmail,
+      registerWithEmail,
       signOut,
       switchDemoIdentity,
       markSessionExpired,

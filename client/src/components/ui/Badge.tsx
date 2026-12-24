@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-export type BadgeTone = 'primary' | 'secondary' | 'success' | 'danger' | 'pink' | 'ink' | 'surface' | 'muted';
+export type BadgeTone = 'primary' | 'secondary' | 'success' | 'danger' | 'pink' | 'accent-pink' | 'ink' | 'surface' | 'muted';
 
 const TONE_MAP: Record<BadgeTone, string> = {
   primary: 'bg-primary text-on-primary border-2 border-ink',
@@ -8,6 +8,7 @@ const TONE_MAP: Record<BadgeTone, string> = {
   success: 'bg-success text-on-success border-2 border-ink',
   danger: 'bg-danger text-on-danger border-2 border-ink',
   pink: 'bg-accent-pink text-on-accent-pink border-2 border-ink',
+  'accent-pink': 'bg-accent-pink text-on-accent-pink border-2 border-ink',
   ink: 'bg-ink text-on-ink border-2 border-ink',
   surface: 'bg-light-surface text-ink border-2 border-ink',
   muted: 'bg-light-surface-muted text-ink border-2 border-ink',

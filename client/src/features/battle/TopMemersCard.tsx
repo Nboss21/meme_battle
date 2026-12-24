@@ -36,7 +36,7 @@ export function TopMemersCard({
         aria-labelledby="top-memers-heading"
         className="nb-shadow-lg nb-border-3 bg-light-surface rounded-lg overflow-hidden"
       >
-        <div className="bg-primary border-b-2 border-ink px-lg py-md flex items-center justify-between gap-sm">
+        <div className="bg-primary border-b-2 border-ink px-md xl:px-lg py-md flex items-center justify-between gap-sm">
           <div className="flex items-center gap-sm">
             <Trophy className="w-6 h-6 text-ink shrink-0" aria-hidden="true" />
             <h2 id="top-memers-heading" className="font-headline text-headline-md text-ink uppercase">
@@ -141,9 +141,9 @@ export function TopMemersCard({
       {userBestRank && (
         <section
           aria-label="Your best rank"
-          className="nb-shadow nb-border-3 bg-secondary text-on-secondary rounded-lg p-lg flex items-center justify-between gap-md"
+          className="nb-shadow nb-border-3 bg-secondary text-on-secondary rounded-lg p-md xl:p-lg flex flex-wrap items-center justify-between gap-sm sm:gap-md"
         >
-          <div className="flex items-center gap-md">
+          <div className="flex items-center gap-sm sm:gap-md min-w-0">
             <div className="nb-shadow-sm inline-flex items-center justify-center w-12 h-12 bg-light-surface border-2 border-ink rounded-md shrink-0">
               <Flag className="w-6 h-6 text-ink" aria-hidden="true" />
             </div>

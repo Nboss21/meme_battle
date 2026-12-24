@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ArrowUp, Trophy, Zap } from 'lucide-react';
 import { useAppContext } from '../app/AppContext';
 import { ApiError } from '../types/domain';
-import type { CacheMeta, Meme, RankingEntry } from '../types/domain';
+import type { CacheMeta, GlobalLeaderboardEntry, Meme, RankingEntry } from '../types/domain';
 import { Avatar } from '../components/ui/Avatar';
 import { Badge } from '../components/ui/Badge';
 import { CacheStatusStrip } from '../components/ui/CacheStatusStrip';
@@ -17,8 +17,10 @@ export function LeaderboardPage() {
   const { api, user, dataVersion } = useAppContext();
   const navigate = useNavigate();
 
+  const [tab, setTab] = useState<'battle' | 'global'>('battle');
   const [meme, setMeme] = useState<Meme | null>(null);
   const [entries, setEntries] = useState<RankingEntry[]>([]);
+  const [globalEntries, setGlobalEntries] = useState<GlobalLeaderboardEntry[]>([]);
   const [cache, setCache] = useState<CacheMeta | null>(null);
   const [totalCaptions, setTotalCaptions] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -43,11 +45,15 @@ export function LeaderboardPage() {
         if (!meme && reqId === reqIdRef.current) {
           setMeme(currentMeme);
         }
-        const res = await api.leaderboard(currentMeme.id, options);
+        const [res, globalRes] = await Promise.all([
+          api.leaderboard(currentMeme.id, options),
+          api.globalLeaderboard(options?.signal).catch(() => null),
+        ]);
         if (reqId === reqIdRef.current) {
           setEntries(res.entries);
           setTotalCaptions(res.totalCaptions);
           setCache(res.cache);
+          if (globalRes) setGlobalEntries(globalRes.entries);
         }
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
@@ -112,6 +118,37 @@ export function LeaderboardPage() {
         <p className="font-body text-body-lg text-ink">
           The funniest captions rise to the top.
         </p>
+
+        <div
+          role="tablist"
+          aria-label="Leaderboard scope"
+          className="mt-sm inline-flex border-2 border-ink rounded overflow-hidden nb-shadow-sm bg-light-surface"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'battle'}
+            onClick={() => setTab('battle')}
+            className={[
+              'px-md py-xs min-h-[42px] font-label text-label-sm uppercase border-r-2 border-ink cursor-pointer',
+              tab === 'battle' ? 'bg-primary text-on-primary' : 'bg-light-surface text-ink hover:bg-light-surface-muted',
+            ].join(' ')}
+          >
+            This Battle
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'global'}
+            onClick={() => setTab('global')}
+            className={[
+              'px-md py-xs min-h-[42px] font-label text-label-sm uppercase cursor-pointer',
+              tab === 'global' ? 'bg-primary text-on-primary' : 'bg-light-surface text-ink hover:bg-light-surface-muted',
+            ].join(' ')}
+          >
+            Global Hall of Fame
+          </button>
+        </div>
       </section>
 
       {error && entries.length > 0 && (
@@ -132,7 +169,66 @@ export function LeaderboardPage() {
         </div>
       )}
 
-      {loading && entries.length === 0 ? (
+      {tab === 'global' ? (
+        <section className="nb-shadow-lg nb-border-3 bg-light-surface rounded-lg overflow-hidden">
+          <div className="bg-primary border-b-2 border-ink px-md sm:px-lg py-md flex items-center justify-between gap-sm">
+            <h2 className="font-headline text-headline-md text-ink uppercase">
+              ALL-TIME CHAMPIONS
+            </h2>
+            <Badge tone="ink" mono>{globalEntries.length} PLAYERS</Badge>
+          </div>
+          {globalEntries.length === 0 ? (
+            <p className="p-lg font-body text-body-md text-ink text-center">
+              No champions yet. Start submitting and voting!
+            </p>
+          ) : (
+            <ol className="divide-y-2 divide-ink">
+              {globalEntries.map((player, idx) => (
+                <li
+                  key={player.userId}
+                  className={[
+                    'px-md sm:px-lg py-md flex flex-col sm:flex-row sm:items-center justify-between gap-sm',
+                    player.isOwner ? 'bg-secondary' : idx % 2 === 0 ? 'bg-light-surface' : 'bg-light-background',
+                  ].join(' ')}
+                >
+                  <div className="flex items-start sm:items-center gap-sm min-w-0 flex-1">
+                    <span className="font-mono text-mono-lg text-ink w-10 shrink-0 tabular-nums">
+                      #{player.rank}
+                    </span>
+                    <Avatar initials={player.initials} color={player.avatarColor} size="md" />
+                    <div className="min-w-0 flex-1 flex flex-col gap-xs">
+                      <div className="flex flex-wrap items-center gap-xs">
+                        <span className="font-label text-label-lg text-ink truncate">
+                          {player.displayName}
+                        </span>
+                        {player.isOwner && <Badge tone="ink">YOU</Badge>}
+                      </div>
+                      <span className="font-body text-body-sm text-ink/80">
+                        {player.battleWins} {player.battleWins === 1 ? 'win' : 'wins'} · {player.captionCount} captions
+                      </span>
+                      {player.badges.length > 0 && (
+                        <div className="flex flex-wrap gap-xs">
+                          {player.badges.map((b) => (
+                            <Badge key={b.id} tone={b.tone} shape="sticker">
+                              {b.label}
+                            </Badge>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="inline-flex items-center gap-xs shrink-0 self-end sm:self-center bg-light-surface border-2 border-ink rounded px-sm sm:px-md py-xs">
+                    <ArrowUp className="w-3.5 h-3.5 text-ink" aria-hidden="true" />
+                    <span className="font-mono text-mono-md text-ink tabular-nums">
+                      {player.votesReceived} {player.votesReceived === 1 ? 'vote' : 'votes'}
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+      ) : loading && entries.length === 0 ? (
         <LeaderboardSkeleton />
       ) : error && entries.length === 0 ? (
         <NetworkErrorPanel message={error} onRetry={() => void fetchBoard()} />
@@ -141,11 +237,11 @@ export function LeaderboardPage() {
       ) : (
         <>
           {/* Top Three Podium — logical DOM order: 1st, 2nd, 3rd; visual desktop order: 2nd, 1st, 3rd */}
-          <section aria-label="Top three podium" className="grid grid-cols-1 md:grid-cols-3 gap-lg items-end pt-md">
+          <section aria-label="Top three podium" className="grid grid-cols-1 lg:grid-cols-3 gap-lg items-end pt-md">
             {first && (
-              <article className="relative nb-shadow-lg nb-border-3 bg-primary text-on-primary rounded-lg p-lg flex flex-col gap-md order-1 md:order-2">
-                <div className="flex items-center justify-between gap-sm">
-                  <span className="nb-shadow-sm inline-flex items-center justify-center w-10 h-10 bg-ink text-on-ink rounded-full font-display text-headline-md">
+              <article className="relative nb-shadow-lg nb-border-3 bg-primary text-on-primary rounded-lg p-md xl:p-lg flex flex-col gap-md order-1 lg:order-2 min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-sm">
+                  <span className="nb-shadow-sm inline-flex items-center justify-center w-10 h-10 bg-ink text-on-ink rounded-full font-display text-headline-md shrink-0">
                     {first.rank}
                   </span>
                   <span className="nb-shadow-sm bg-light-surface text-ink border-2 border-ink rounded-full px-md py-xs font-mono text-mono-md tabular-nums">
@@ -153,13 +249,13 @@ export function LeaderboardPage() {
                   </span>
                 </div>
 
-                <div className="flex flex-col items-center text-center gap-xs">
+                <div className="flex flex-col items-center text-center gap-xs min-w-0">
                   <svg className="w-10 h-8 -mb-2 z-10" viewBox="0 0 36 28" fill="#FFDA24" stroke="#191919" strokeWidth="2.5" strokeLinejoin="round" aria-hidden="true">
                     <path d="M3 24h30l-3-16-6 6-6-10-6 10-6-6-3 16z" />
                   </svg>
                   <Avatar initials={first.authorInitials} color="primary" size="xl" className="bg-light-surface" />
-                  <p className="font-title text-title-lg text-ink flex items-center gap-xs">
-                    <span className="truncate max-w-[200px]">{first.authorUsername}</span>
+                  <p className="font-title text-title-lg text-ink flex flex-wrap items-center justify-center gap-xs max-w-full">
+                    <span className="truncate max-w-full">{first.authorUsername}</span>
                     {(first.isOwner || first.authorId === user?.id) && <Badge tone="ink">YOU</Badge>}
                   </p>
                 </div>
@@ -173,7 +269,7 @@ export function LeaderboardPage() {
             )}
 
             {second && (
-              <article className="nb-shadow-lg nb-border-3 bg-secondary text-on-secondary rounded-lg p-md flex flex-col gap-sm order-2 md:order-1">
+              <article className="nb-shadow-lg nb-border-3 bg-secondary text-on-secondary rounded-lg p-md flex flex-col gap-sm order-2 lg:order-1 min-w-0">
                 <div className="flex items-center justify-between gap-sm">
                   <span className="nb-shadow-sm inline-flex items-center bg-light-surface text-ink border-2 border-ink rounded-full px-md py-xs font-mono text-mono-md">
                     #{second.rank}
@@ -254,7 +350,7 @@ export function LeaderboardPage() {
                     <li
                       key={entry.captionId}
                       className={[
-                        'px-md sm:px-lg py-md flex items-center justify-between gap-md',
+                        'px-md sm:px-lg py-md flex flex-col sm:flex-row sm:items-center justify-between gap-sm sm:gap-md',
                         isYou
                           ? 'bg-secondary border-y-2 border-ink'
                           : idx % 2 === 0
@@ -262,7 +358,7 @@ export function LeaderboardPage() {
                             : 'bg-light-background',
                       ].join(' ')}
                     >
-                      <div className="flex items-center gap-sm sm:gap-md min-w-0">
+                      <div className="flex items-start sm:items-center gap-sm sm:gap-md min-w-0 flex-1">
                         <span className="font-mono text-mono-lg text-ink w-10 shrink-0 tabular-nums">
                           #{entry.rank}
                         </span>
@@ -271,9 +367,9 @@ export function LeaderboardPage() {
                           color={isYou ? 'primary' : entry.authorAvatarColor}
                           size="md"
                         />
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-xs">
-                            <p className="font-label text-label-lg text-ink truncate">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-xs">
+                            <p className="font-label text-label-lg text-ink truncate max-w-full">
                               {entry.authorUsername}
                             </p>
                             {isYou && <Badge tone="ink">YOU</Badge>}
@@ -283,7 +379,7 @@ export function LeaderboardPage() {
                           </p>
                         </div>
                       </div>
-                      <div className="inline-flex items-center gap-xs shrink-0 bg-light-surface border-2 border-ink rounded px-sm sm:px-md py-xs">
+                      <div className="inline-flex items-center gap-xs shrink-0 self-end sm:self-center bg-light-surface border-2 border-ink rounded px-sm sm:px-md py-xs">
                         <ArrowUp className="w-3.5 h-3.5 text-ink" aria-hidden="true" />
                         <span className="font-mono text-mono-md text-ink tabular-nums">
                           {entry.voteCount} {entry.voteCount === 1 ? 'vote' : 'votes'}
@@ -302,7 +398,7 @@ export function LeaderboardPage() {
       <div className="flex justify-center pb-md">
         <Link
           to="/"
-          className="nb-btn nb-shadow-lg min-h-[52px] inline-flex items-center justify-center gap-sm bg-primary text-on-primary nb-border-3 rounded px-2xl py-md font-label text-label-lg uppercase hover:bg-secondary"
+          className="nb-btn nb-shadow-lg min-h-[52px] w-full sm:w-auto inline-flex items-center justify-center gap-sm bg-primary text-on-primary nb-border-3 rounded px-lg sm:px-2xl py-md font-label text-label-lg uppercase hover:bg-secondary"
         >
           <Zap className="w-5 h-5 shrink-0" aria-hidden="true" />
           <span>BACK TO THE BATTLE</span>
