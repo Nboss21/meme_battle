@@ -88,7 +88,7 @@ If a merge creates conflicts in `backend/package-lock.json` or `client/package-l
 
 - [ ] `git ls-files | grep -E '(^|/)\.env(\.|$)' | grep -v '\.env\.example$'` returns nothing (no secrets committed).
 - [ ] Redis responds (`docker compose exec redis redis-cli ping` -> `PONG` or Upstash REST configured in `backend/.env`).
-- [ ] `backend` starts on `http://localhost:3000/api` and `GET /api/health` returns `{"status":"ok"}`.
+- [ ] `backend` starts on `http://localhost:3000/api` and `GET /api/health` returns `{"status":"ok","database":"ok"}`.
 - [ ] `client` starts on `http://localhost:5173` with `VITE_USE_MOCKS=false`.
 - [ ] Auth0 login resolves `GET /api/me` (`USER` and `ADMIN` via `ADMIN_SUB`).
 - [ ] `GET /api/leaderboard` shows `X-Cache: MISS` -> `X-Cache: HIT` -> write invalidation -> `X-Cache: MISS`.

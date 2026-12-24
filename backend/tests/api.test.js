@@ -15,14 +15,20 @@ describe('public endpoints', () => {
   it('reports health', async () => {
     const res = await t.get('/api/health');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ status: 'ok' });
+    expect(res.body).toEqual({ status: 'ok', database: 'ok' });
     expect(res.headers['x-content-type-options']).toBe('nosniff'); // helmet
   });
 
   it('returns the seeded meme', async () => {
     const res = await t.get('/api/memes/current');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ id: 1, title: expect.any(String), image_url: expect.stringMatching(/^https:/) });
+    expect(res.body).toEqual({
+      id: 1,
+      title: expect.any(String),
+      image_url: expect.stringMatching(/^https:/),
+      closesAt: null,
+      oneCaptionPerUser: false,
+    });
   });
 
   it('lists captions', async () => {
@@ -37,10 +43,13 @@ describe('public endpoints', () => {
         authorId: 'ann',
         text: 'Hello',
         author: 'Name of ann',
+        authorAvatarColor: null,
         createdAt: expect.any(String),
         votes: 0,
         isOwner: false,
         viewerHasVoted: null,
+        reactions: { laugh: 0, fire: 0, skull: 0 },
+        myReactions: [],
       },
     ]);
   });
@@ -60,10 +69,13 @@ describe('creating captions', () => {
       authorId: 'ann',
       text: 'It works on my machine.',
       author: 'Name of ann',
+      authorAvatarColor: null,
       createdAt: expect.any(String),
       votes: 0,
       isOwner: true,
       viewerHasVoted: false,
+      reactions: { laugh: 0, fire: 0, skull: 0 },
+      myReactions: [],
     });
   });
 
@@ -111,7 +123,13 @@ describe('authentication', () => {
 
   it('returns identity, with ADMIN decided by ADMIN_SUB', async () => {
     const me = (sub) => t.get('/api/me').set('Authorization', `Bearer ${sub}`);
-    expect((await me('ann')).body).toEqual({ id: 'ann', name: 'Name of ann', role: 'USER' });
+    expect((await me('ann')).body).toEqual({
+      id: 'ann',
+      name: 'Name of ann',
+      email: null,
+      role: 'USER',
+      avatarColor: null,
+    });
     expect((await me(ADMIN)).body.role).toBe('ADMIN');
   });
 
@@ -165,9 +183,36 @@ describe('leaderboard ranking', () => {
     await t.vote('bob', 3);
     const res = await t.get('/api/leaderboard');
     expect(res.body.data).toEqual([
-      { rank: 1, captionId: 3, authorId: 'ann', author: 'Name of ann', text: 'three', votes: 1, isOwner: false },
-      { rank: 2, captionId: 2, authorId: 'ann', author: 'Name of ann', text: 'two', votes: 0, isOwner: false },
-      { rank: 3, captionId: 1, authorId: 'ann', author: 'Name of ann', text: 'one', votes: 0, isOwner: false },
+      {
+        rank: 1,
+        captionId: 3,
+        authorId: 'ann',
+        author: 'Name of ann',
+        authorAvatarColor: null,
+        text: 'three',
+        votes: 1,
+        isOwner: false,
+      },
+      {
+        rank: 2,
+        captionId: 2,
+        authorId: 'ann',
+        author: 'Name of ann',
+        authorAvatarColor: null,
+        text: 'two',
+        votes: 0,
+        isOwner: false,
+      },
+      {
+        rank: 3,
+        captionId: 1,
+        authorId: 'ann',
+        author: 'Name of ann',
+        authorAvatarColor: null,
+        text: 'one',
+        votes: 0,
+        isOwner: false,
+      },
     ]);
   });
 });

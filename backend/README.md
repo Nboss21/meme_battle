@@ -24,13 +24,13 @@ The Redis tests delete the key `leaderboard:1`, so use a disposable Redis.
 
 | Method | Path | Access | Success |
 |---|---|---|---|
-| GET | `/api/health` | Public | 200 `{ "status": "ok" }` |
-| GET | `/api/me` | Logged in | 200 `{ id, name, role }` |
-| GET | `/api/memes/current` | Public | 200 `{ id, title, image_url }` |
-| GET | `/api/captions` | Public | 200 `[{ id, memeId, text, author, votes }]`, newest first |
+| GET | `/api/health` | Public | 200 `{ status, database }` |
+| GET | `/api/me` | Logged in | 200 `{ id, name, email, role, avatarColor }` |
+| GET | `/api/memes/current` | Public | 200 `{ id, title, image_url, closesAt, oneCaptionPerUser }` |
+| GET | `/api/captions` | Public | 200 captions with author, viewer, and reaction details, newest first |
 | POST | `/api/captions` | Logged in | 201 with the caption |
 | POST | `/api/captions/:id/vote` | Logged in | 201 with the caption and its new vote count |
-| GET | `/api/leaderboard` | Public | 200 `{ data: [{ rank, captionId, author, text, votes }] }` |
+| GET | `/api/leaderboard` | Public | 200 `{ data: [{ rank, captionId, authorId, author, authorAvatarColor, text, votes, isOwner }] }` |
 | DELETE | `/api/admin/captions/:id` | Admin | 204, no body |
 
 Every POST and DELETE needs the `X-Requested-With` header:
